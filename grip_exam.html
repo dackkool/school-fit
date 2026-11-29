@@ -565,19 +565,21 @@
         if (!chWrite) return;
         stopBLEPolling();
         bleBuf = [];
-        try {
-            await chWrite.writeValueWithoutResponse(CMD_ZERO_A);
-            await new Promise(r => setTimeout(r, 80));
-            await chWrite.writeValueWithoutResponse(CMD_ZERO_B);
-            await new Promise(r => setTimeout(r, 150));
-        } catch (e) {
+        // 順序不能調：先清 Hold，再歸零
+        const cmds = [CMD_ZERO_A, CMD_ZERO_B];
+        for (const cmd of cmds) {
             try {
-                await chWrite.writeValueWithResponse(CMD_ZERO_A);
-                await new Promise(r => setTimeout(r, 80));
-                await chWrite.writeValueWithResponse(CMD_ZERO_B);
-                await new Promise(r => setTimeout(r, 150));
-            } catch (e2) {}
+                await chWrite.writeValueWithoutResponse(cmd);
+            } catch (e) {
+                await chWrite.writeValueWithResponse(cmd);
+            }
+            await new Promise(r => setTimeout(r, 120)); // 等部機反應
         }
+        // 等部機跳返 0.0，唔好即刻問
+        await new Promise(r => setTimeout(r, 250));
+        bleBuf = []; // 再清一次，確保唔會讀到清零前嘅舊封包
+        currentKg = 0; peakKg = 0; setUI();
+        log('已清零：01 03 + 01 01，部機應已回 0.0', 'ok');
         startBLEPolling();
     }
 
