@@ -901,7 +901,7 @@
         let uploadOk = true;
         if (supabaseClient) {
             const { error } = await supabaseClient
-                .from('fitness_records')
+                .from('exam_records')
                 .insert(rowsToInsert);
 
             if (error) {
@@ -1060,7 +1060,7 @@
         const categories = ['grip_stregth_R', 'grip_stregth_L', 'grip_stregth_best'];
         if (supabaseClient) {
             const { data, error } = await supabaseClient
-                .from('fitness_records')
+                .from('exam_records')
                 .select('student_id, category, score_value, created_at')
                 .in('category', categories)
                 .order('created_at', { ascending: false })
