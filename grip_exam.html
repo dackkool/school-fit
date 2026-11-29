@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI 藍牙握力考試系統 (JX-180 + Supabase 正面人臉識別)</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <!-- MediaPipe FaceMesh 與 Hands 庫 -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <!-- Supabase JS 庫 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Microsoft JhengHei", sans-serif; }
+        .mirror-video { transform: scaleX(-1); }
+        .dot { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; display: inline-block; }
+        .dot.on { background: #22c55e; box-shadow: 0 0 10px #22c55e; }
+    </style>
+</head>
+<body class="bg-gray-900 text-white flex flex-col items-center min-h-screen p-4 pb-16">
+
+    <!-- 頂部導航列 -->
+    <header class="w-full max-w-3xl flex flex-wrap justify-between items-center gap-3 mb-4">
+        <div>
+            <h1 class="text-2xl font-bold flex items-center gap-2">💪 AI 藍牙握力考試系統</h1>
+            <p class="text-xs text-gray-400">JX-180 藍牙自動讀數 · Supabase face_encoding.front 識別 · OK 手勢觸發 · 語音導航</p>
+        </div>
+        <div class="flex items-center gap-2">
+            <button onclick="switchTab('game')" id="btn-game" class="px-4 py-2 bg-green-600 rounded-lg font-bold text-sm">考試模式</button>
+            <button onclick="switchTab('history')" id="btn-history" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm">歷史往績</button>
+            <button onclick="switchTab('faces')" id="btn-faces" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm">雲端學生人臉庫</button>
+        </div>
+    </header>
+
+    <!-- 藍牙狀態與連接控制列（JX-180 KC4101） -->
+    <section class="w-full max-w-3xl bg-gray-800 border border-gray-700 rounded-xl p-3 mb-4 flex flex-wrap justify-between items-center gap-3">
+        <div class="flex items-center gap-2 text-sm">
+            <span id="ble-dot" class="dot"></span>
+            <span id="ble-status-text" class="font-semibold text-gray-200">藍牙未連接 (JX-180)</span>
+            <span id="ble-raw-pack" class="text-xs text-gray-400 hidden md:inline ml-2">封包: -</span>
+        </div>
+        <div class="flex items-center gap-2">
+            <button id="btn-ble-connect" onclick="connectBLE()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 rounded-lg text-sm font-bold">
+                🔗 連接 JX-180
+            </button>
+            <button id="btn-ble-disconnect" onclick="disconnectBLE()" disabled class="px-3 py-1.5 bg-gray-700 rounded-lg text-sm opacity-50">
+                斷開
+            </button>
+        </div>
+    </section>
+
+    <!-- ==================== 分頁 1：考試模式 ==================== -->
+    <main id="view-game" class="w-full max-w-3xl flex flex-col items-center">
+
+        <!-- 當前考生資訊與換人控制條 -->
+        <div class="w-full bg-gray-800 border border-gray-700 rounded-xl p-3 mb-4 flex flex-wrap justify-between items-center gap-3">
+            <div class="flex items-center gap-3">
+                <img id="student-avatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23374151'/%3E%3Ctext x='32' y='40' font-size='28' text-anchor='middle' fill='%239ca3af'%3E👤%3C/text%3E%3C/svg%3E"
+                     class="w-12 h-12 rounded-full object-cover border-2 border-green-500 bg-gray-700">
+                <div>
+                    <div class="text-xs text-gray-400 flex items-center gap-2">
+                        <span>當前測試考生</span>
+                        <span id="db-face-count-badge" class="bg-blue-900/70 text-blue-300 px-2 py-0.5 rounded text-[11px]">雲端人臉庫載入中...</span>
+                    </div>
+                    <div id="current-student-display" class="text-lg font-bold text-yellow-400">正在掃描正面人臉識別中...</div>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <select id="camera-select" class="bg-gray-900 border border-gray-600 text-xs rounded-lg px-2 py-2 text-gray-200"></select>
+                <button onclick="resetToFaceRecognition(true)" class="px-4 py-2 bg-yellow-600 hover:bg-yellow-500 text-white rounded-lg font-bold text-sm shadow">
+                    🔄 換人 / 重新認人
+                </button>
+            </div>
+        </div>
+
+        <!-- 鏡頭畫面區 -->
+        <div class="relative w-full max-w-2xl border-4 border-green-500 rounded-xl overflow-hidden shadow-xl mb-4 bg-black">
+            <video id="webcam" autoplay playsinline class="w-full h-auto block mirror-video"></video>
+            <canvas id="overlay-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+
+            <!-- 頂部狀態標籤 -->
+            <div id="phase-badge" class="absolute top-3 left-3 bg-black/75 border border-yellow-400 text-yellow-300 px-3 py-1 rounded-full text-sm font-bold">
+                步驟 1/4：請正對鏡頭進行正面人臉識別
+            </div>
+
+            <!-- 3-2-1 倒數大字體遮罩 -->
+            <div id="countdown-overlay" class="hidden absolute inset-0 bg-black/50 flex items-center justify-center">
+                <span id="countdown-number" class="text-8xl font-black text-yellow-400 drop-shadow-lg">3</span>
+            </div>
+
+            <!-- 未匹配到正面人臉時的臨時手動選取／臨時學號框（不會修改雲端 face_encoding） -->
+            <div id="register-box" class="hidden absolute bottom-3 left-3 right-3 bg-gray-900/95 border border-blue-500 rounded-xl p-3 flex flex-col gap-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs text-blue-300">未自動匹配到正面人臉？可直接選取學生開始（不修改雲端人臉資料）：</span>
+                    <div class="flex items-center gap-1">
+                        <select id="quick-select-student" class="bg-gray-800 border border-gray-600 rounded px-2 py-1 text-xs text-white">
+                            <option value="">-- 從雲端名單選擇 --</option>
+                        </select>
+                        <button onclick="selectStudentManually()" class="px-2.5 py-1 bg-green-600 hover:bg-green-500 rounded text-xs font-bold">選取此學生</button>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 border-t border-gray-800 pt-2">
+                    <input id="temp-id" placeholder="臨時學號 (如 S001)" class="bg-gray-800 border border-gray-600 rounded px-2 py-1 text-xs w-28">
+                    <input id="temp-name" placeholder="姓名 (可選)" class="bg-gray-800 border border-gray-600 rounded px-2 py-1 text-xs w-32">
+                    <button onclick="useTemporaryStudent()" class="px-3 py-1 bg-blue-600 hover:bg-blue-500 rounded text-xs font-bold">以學號開始本局</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 語音與步驟提示橫幅 -->
+        <div id="voice-prompt-banner" class="w-full max-w-2xl bg-gray-800 border-l-4 border-green-500 rounded-r-xl p-3 mb-4 text-center text-base font-bold text-green-300">
+            正在從 Supabase 載入學生人臉庫，請連接 JX-180 藍牙握力計。
+        </div>
+
+        <!-- 即時握力與左右手數據儀表板 -->
+        <div class="w-full max-w-2xl bg-gray-800 border border-gray-700 rounded-xl p-4 mb-4">
+            <div class="flex justify-between items-end mb-2">
+                <div>
+                    <div class="text-xs text-gray-400">藍牙即時讀數 (REAL-TIME)</div>
+                    <div class="text-5xl font-mono font-black text-green-400">
+                        <span id="live-kg">0.0</span> <span class="text-xl text-gray-400">kg</span>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <div class="text-xs text-gray-400">本輪量測倒數</div>
+                    <div id="measure-timer" class="text-3xl font-mono font-bold text-yellow-400">-- s</div>
+                </div>
+            </div>
+
+            <!-- 力度進度條 -->
+            <div class="w-full h-3 bg-gray-900 rounded-full overflow-hidden mb-4">
+                <div id="force-bar" class="h-full bg-gradient-to-r from-green-500 via-yellow-400 to-red-500 transition-all duration-100" style="width: 0%"></div>
+            </div>
+
+            <!-- 左右手成績卡片 -->
+            <div class="grid grid-cols-3 gap-3 text-center">
+                <div id="card-right" class="bg-gray-900 border-2 border-gray-700 rounded-xl p-3">
+                    <div class="text-xs text-gray-400">① 右手最高 (grip_stregth_R)</div>
+                    <div id="right-peak" class="text-2xl font-mono font-extrabold text-white mt-1">--</div>
+                    <div class="text-xs text-gray-500">kg</div>
+                </div>
+                <div id="card-left" class="bg-gray-900 border-2 border-gray-700 rounded-xl p-3">
+                    <div class="text-xs text-gray-400">② 左手最高 (grip_stregth_L)</div>
+                    <div id="left-peak" class="text-2xl font-mono font-extrabold text-white mt-1">--</div>
+                    <div class="text-xs text-gray-500">kg</div>
+                </div>
+                <div class="bg-gray-900 border-2 border-blue-800 rounded-xl p-3">
+                    <div class="text-xs text-blue-300">🏆 最佳成績 (grip_stregth_best)</div>
+                    <div id="best-peak" class="text-2xl font-mono font-extrabold text-yellow-400 mt-1">--</div>
+                    <div class="text-xs text-gray-500">kg</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 底部確認上傳與輔助按鈕 -->
+        <div id="confirm-panel" class="w-full max-w-2xl flex flex-wrap justify-center gap-3">
+            <button id="btn-skip-side" onclick="finishCurrentHandEarly()" disabled
+                    class="px-5 py-3 bg-gray-700 hover:bg-gray-600 rounded-xl font-bold text-sm disabled:opacity-40">
+                ⏭️ 完成當前手，進入下一步
+            </button>
+            <button id="btn-retry-test" onclick="restartCurrentStudentTest()" disabled
+                    class="px-5 py-3 bg-orange-600 hover:bg-orange-500 rounded-xl font-bold text-sm disabled:opacity-40">
+                🔁 重測此學生左右手
+            </button>
+            <button id="btn-confirm-upload" onclick="confirmAndUploadScore()" disabled
+                    class="px-6 py-3 bg-blue-600 hover:bg-blue-500 rounded-xl text-lg font-bold shadow-lg disabled:opacity-40">
+                ✅ 確定並上傳雲端成績
+            </button>
+        </div>
+    </main>
+
+    <!-- ==================== 分頁 2：歷史往績 ==================== -->
+    <main id="view-history" class="w-full max-w-3xl hidden">
+        <div class="flex justify-between items-center mb-4 border-b border-gray-700 pb-2">
+            <h2 class="text-xl font-bold">📈 學生握力考試紀錄 (Supabase)</h2>
+            <button onclick="loadHistoryFromSupabase()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded text-sm">🔄 重新整理</button>
+        </div>
+        <div class="bg-gray-800 rounded-xl p-4 shadow overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                    <tr class="border-b border-gray-700 text-gray-400">
+                        <th class="py-2">時間</th>
+                        <th class="py-2">學號 / 姓名</th>
+                        <th class="py-2">右手 (R)</th>
+                        <th class="py-2">左手 (L)</th>
+                        <th class="py-2">最佳 (Best)</th>
+                    </tr>
+                </thead>
+                <tbody id="history-table-body">
+                    <tr><td colspan="5" class="py-4 text-center text-gray-500">載入中...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </main>
+
+    <!-- ==================== 分頁 3：雲端學生人臉庫檢視 ==================== -->
+    <main id="view-faces" class="w-full max-w-3xl hidden">
+        <div class="flex justify-between items-center mb-4 border-b border-gray-700 pb-2">
+            <h2 class="text-xl font-bold">🧑‍🎓 Supabase 學生人臉庫 (唯讀 face_encoding.front)</h2>
+            <button onclick="loadStudentFacesFromSupabase()" class="px-3 py-1 bg-blue-600 hover:bg-blue-500 rounded text-sm font-bold">🔄 從雲端重新同步</button>
+        </div>
+        <p class="text-xs text-gray-400 mb-3">只讀取 Supabase 學生表的 <code class="text-blue-300">face_encoding.front</code> 進行正面比對，不會修改任何 <code class="text-blue-300">face_encoding</code> 資料。</p>
+        <div id="face-list-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+    </main>
+
+<script>
+    // ==========================================
+    // 1. Supabase 設定（與 index.html 保持一致）
+    // ==========================================
+    const SUPABASE_URL = 'YOUR_SUPABASE_URL';
+    const SUPABASE_KEY = 'YOUR_SUPABASE_ANON_KEY';
+    const supabaseClient = (SUPABASE_URL.startsWith('http'))
+        ? supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+        : null;
+
+    // 對應 Supabase 學生資料表欄位（只讀取 face_encoding，絕不寫入/修改 face_encoding）
+    const STUDENT_TABLE_CONFIG = {
+        tableName: 'students',         // 學生表名稱
+        idCol: 'student_id',           // 學號欄位
+        nameCol: 'name',               // 姓名欄位
+        encodingCol: 'face_encoding',  // 包含 "left"、"front"、"right" 陣列的欄位
+        avatarCol: 'avatar_url'        // 頭像/相片欄位（可選）
+    };
+
+    // ==========================================
+    // 2. 全域狀態機變數
+    // ==========================================
+    let flowState = 'RECOGNIZING';
+    let currentStudent = null;
+    let latestFaceDescriptor = null;
+    let latestFaceLandmarks = null;
+    let faceMatchStreak = 0;
+    let lastMatchedId = null;
+    let okGestureStreak = 0;
+
+    let rightPeakKg = 0.0;
+    let leftPeakKg = 0.0;
+    let measureSecondsLeft = 0;
+    let measureInterval = null;
+    let handAutoAdvanceHold = 0;
+
+    // [{ id, name, avatar, frontEncoding }]
+    let registeredFaces = [];
+
+    // ==========================================
+    // 3. 廣東話語音導航
+    // ==========================================
+    const synth = window.speechSynthesis;
+    let lastSpokenText = '';
+    let lastSpokenTime = 0;
+
+    function speak(text, force = false) {
+        if (!synth) return;
+        const now = Date.now();
+        if (!force && text === lastSpokenText && (now - lastSpokenTime) < 4000) return;
+        lastSpokenText = text;
+        lastSpokenTime = now;
+
+        synth.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'zh-HK';
+        utter.rate = 1.05;
+        synth.speak(utter);
+    }
+
+    function setPrompt(text, badgeText = null) {
+        document.getElementById('voice-prompt-banner').innerText = text;
+        if (badgeText) {
+            document.getElementById('phase-badge').innerText = badgeText;
+        }
+    }
+
+    // ==========================================
+    // 4. 分頁切換
+    // ==========================================
+    function switchTab(tab) {
+        ['game', 'history', 'faces'].forEach(t => {
+            document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+            document.getElementById(`btn-${t}`).className = (t === tab)
+                ? 'px-4 py-2 bg-green-600 rounded-lg font-bold text-sm'
+                : 'px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm';
+        });
+        if (tab === 'history') loadHistoryFromSupabase();
+        if (tab === 'faces') renderFaceLibrary();
+    }
+
+    // ==========================================
+    // 5. 從 Supabase 讀取學生人臉庫（只取 face_encoding.front）
+    // ==========================================
+    function parseFrontArray(rawEncoding) {
+        if (!rawEncoding) return null;
+        let obj = rawEncoding;
+        if (typeof obj === 'string') {
+            try { obj = JSON.parse(obj); } catch (e) { return null; }
+        }
+        // face_encoding 為分 "left"、"front"、"right" 的物件，只取 "front"
+        if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+            const front = obj.front;
+            if (Array.isArray(front) && front.length > 0) {
+                return front.map(Number);
+            }
+        }
+        return null;
+    }
+
+    async function loadStudentFacesFromSupabase() {
+        const badge = document.getElementById('db-face-count-badge');
+        badge.innerText = '正在同步雲端人臉庫...';
+
+        let rawRows = [];
+        if (supabaseClient) {
+            const { data, error } = await supabaseClient
+                .from(STUDENT_TABLE_CONFIG.tableName)
+                .select('*');
+
+            if (error) {
+                console.error('讀取 Supabase 學生人臉庫失敗:', error);
+                badge.innerText = '雲端讀取失敗，改用本機快取';
+            } else if (data) {
+                rawRows = data;
+            }
+        }
+
+        if (rawRows.length === 0) {
+            const cached = JSON.parse(localStorage.getItem('grip_front_faces_cache') || '[]');
+            registeredFaces = cached;
+            updateStudentDropdown();
+            badge.innerText = `已載入 ${registeredFaces.length} 位學生 (快取)`;
+            setPrompt('請連接 JX-180 藍牙握力計，並讓測試者正對鏡頭進行正面人臉識別。');
+            return;
+        }
+
+        const parsedStudents = [];
+        for (const row of rawRows) {
+            const id = String(row[STUDENT_TABLE_CONFIG.idCol] ?? row.student_id ?? row.id ?? '').trim();
+            if (!id) continue;
+            const name = String(row[STUDENT_TABLE_CONFIG.nameCol] ?? row.student_name ?? row.full_name ?? id).trim();
+            const avatar = row[STUDENT_TABLE_CONFIG.avatarCol] || row.photo_url || row.image_url || '';
+            const rawEnc = row[STUDENT_TABLE_CONFIG.encodingCol];
+            const frontEncoding = parseFrontArray(rawEnc);
+
+            parsedStudents.push({
+                id,
+                name,
+                avatar,
+                frontEncoding
+            });
+        }
+
+        registeredFaces = parsedStudents;
+        updateStudentDropdown();
+
+        const frontReadyCount = registeredFaces.filter(s => Array.isArray(s.frontEncoding) && s.frontEncoding.length > 0).length;
+        badge.innerText = `雲端正面人臉 (front)：${frontReadyCount}/${registeredFaces.length} 人就緒`;
+        localStorage.setItem('grip_front_faces_cache', JSON.stringify(registeredFaces));
+        renderFaceLibrary();
+        setPrompt('雲端學生正面人臉庫已就緒！請考生正對鏡頭識別身分。');
+    }
+
+    function updateStudentDropdown() {
+        const sel = document.getElementById('quick-select-student');
+        sel.innerHTML = '<option value="">-- 從雲端名單選擇 --</option>' +
+            registeredFaces.map(s => `<option value="${s.id}">${s.id} - ${s.name}</option>`).join('');
+    }
+
+    function selectStudentManually() {
+        const selectedId = document.getElementById('quick-select-student').value;
+        if (!selectedId) {
+            alert('請先從下拉選單選擇一位學生！');
+            return;
+        }
+        const stu = registeredFaces.find(s => s.id === selectedId);
+        if (stu) lockRecognizedStudent(stu);
+    }
+
+    function useTemporaryStudent() {
+        const id = document.getElementById('temp-id').value.trim();
+        const name = document.getElementById('temp-name').value.trim() || id;
+        if (!id) {
+            alert('請輸入學號！');
+            return;
+        }
+        document.getElementById('temp-id').value = '';
+        document.getElementById('temp-name').value = '';
+        lockRecognizedStudent({ id, name, avatar: '', frontEncoding: null });
+    }
+
+    // ==========================================
+    // 6. JX-180 (KC4101) 藍牙握力計連線與數據讀取
+    // ==========================================
+    const CMD = new Uint8Array([0xAA, 0x55, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xAB]);
+    let bleDevice = null, bleServer = null, chWrite = null, chNotify = null;
+    let blePolling = null, bleBuf = [];
+    let currentKg = 0.0;
+
+    function hex(arr) {
+        return Array.from(arr).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join('-');
+    }
+
+    async function connectBLE() {
+        try {
+            if (!navigator.bluetooth) {
+                alert('請使用支援 Web Bluetooth 的瀏覽器（例如 Android Chrome 或桌面 Chrome/Edge）');
+                return;
+            }
+            document.getElementById('ble-status-text').innerText = '正在搜尋 KC4101 / JX-180...';
+            bleDevice = await navigator.bluetooth.requestDevice({
+                filters: [{ namePrefix: 'KC' }],
+                optionalServices: [
+                    '0000ffe0-0000-1000-8000-00805f9a34fb',
+                    '0000ffe0-0000-1000-8000-00805f9b34fb',
+                    '0000ffe1-0000-1000-8000-00805f9a34fb',
+                    '0000ffe1-0000-1000-8000-00805f9b34fb',
+                    '0000ffe2-0000-1000-8000-00805f9a34fb',
+                    '0000ffe2-0000-1000-8000-00805f9b34fb'
+                ]
+            });
+
+            bleDevice.addEventListener('gattserverdisconnected', onBLEDisconnected);
+            bleServer = await bleDevice.gatt.connect();
+            const svcs = await bleServer.getPrimaryServices();
+            const svc = svcs.find(s => s.uuid.toLowerCase().startsWith('0000ffe0'));
+            if (!svc) throw new Error('找不到 FFE0 服務');
+
+            const chars = await svc.getCharacteristics();
+            chWrite = chars.find(c => c.uuid.toLowerCase().startsWith('0000ffe1'));
+            chNotify = chars.find(c => c.uuid.toLowerCase().startsWith('0000ffe2'));
+            if (!chWrite || !chNotify) throw new Error('找不到 FFE1 / FFE2 特徵值');
+
+            await chNotify.startNotifications();
+            chNotify.addEventListener('characteristicvaluechanged', onBLENotify);
+
+            document.getElementById('ble-dot').classList.add('on');
+            document.getElementById('ble-status-text').innerText = `已連接：${bleDevice.name || 'KC4101'}`;
+            document.getElementById('btn-ble-connect').disabled = true;
+            document.getElementById('btn-ble-connect').classList.add('opacity-50');
+            document.getElementById('btn-ble-disconnect').disabled = false;
+            document.getElementById('btn-ble-disconnect').classList.remove('opacity-50');
+
+            startBLEPolling();
+            speak('藍牙握力計已連接，請考生正對鏡頭識別身分。', true);
+        } catch (err) {
+            console.error(err);
+            document.getElementById('ble-status-text').innerText = `連接失敗：${err.message}`;
+        }
+    }
+
+    function onBLEDisconnected() {
+        stopBLEPolling();
+        document.getElementById('ble-dot').classList.remove('on');
+        document.getElementById('ble-status-text').innerText = '藍牙已斷開，請重新連接';
+        document.getElementById('btn-ble-connect').disabled = false;
+        document.getElementById('btn-ble-connect').classList.remove('opacity-50');
+        document.getElementById('btn-ble-disconnect').disabled = true;
+        document.getElementById('btn-ble-disconnect').classList.add('opacity-50');
+        speak('藍牙握力計已斷開', true);
+    }
+
+    async function disconnectBLE() {
+        try {
+            if (bleDevice && bleDevice.gatt.connected) bleDevice.gatt.disconnect();
+        } catch (e) {}
+        onBLEDisconnected();
+    }
+
+    function startBLEPolling() {
+        if (blePolling) return;
+        blePolling = setInterval(async () => {
+            if (!chWrite) return;
+            try {
+                await chWrite.writeValueWithoutResponse(CMD);
+            } catch (e) {
+                try { await chWrite.writeValueWithResponse(CMD); } catch (e2) {}
+            }
+        }, 200);
+    }
+
+    function stopBLEPolling() {
+        clearInterval(blePolling);
+        blePolling = null;
+    }
+
+    function onBLENotify(e) {
+        const data = new Uint8Array(e.target.value.buffer);
+        bleBuf.push(...data);
+        if (bleBuf.length > 100) bleBuf = bleBuf.slice(-20);
+
+        for (let i = 0; i + 6 < bleBuf.length; i++) {
+            if (bleBuf[i] === 0x3A && bleBuf[i + 1] === 0x07 && bleBuf[i + 2] === 0x03 && bleBuf[i + 3] === 0x02) {
+                const hh = bleBuf[i + 4], ll = bleBuf[i + 5];
+                const raw = hh * 256 + ll;
+                const kg = raw / 10;
+                currentKg = kg;
+                document.getElementById('ble-raw-pack').innerText = `封包: ${hex(data)} → ${kg.toFixed(1)} kg`;
+                bleBuf = bleBuf.slice(i + 7);
+                handleNewGripReading(kg);
+                break;
+            }
+        }
+    }
+
+    function handleNewGripReading(kg) {
+        document.getElementById('live-kg').innerText = kg.toFixed(1);
+        document.getElementById('force-bar').style.width = `${Math.min(100, (kg / 80) * 100)}%`;
+
+        if (flowState === 'MEASURE_RIGHT') {
+            if (kg > rightPeakKg) {
+                rightPeakKg = kg;
+                document.getElementById('right-peak').innerText = rightPeakKg.toFixed(1);
+                updateBestDisplay();
+            }
+            if (rightPeakKg >= 3.0 && kg < 0.5) {
+                handAutoAdvanceHold++;
+                if (handAutoAdvanceHold >= 6) {
+                    finishRightHand();
+                }
+            } else {
+                handAutoAdvanceHold = 0;
+            }
+        } else if (flowState === 'MEASURE_LEFT') {
+            if (kg > leftPeakKg) {
+                leftPeakKg = kg;
+                document.getElementById('left-peak').innerText = leftPeakKg.toFixed(1);
+                updateBestDisplay();
+            }
+            if (leftPeakKg >= 3.0 && kg < 0.5) {
+                handAutoAdvanceHold++;
+                if (handAutoAdvanceHold >= 6) {
+                    finishLeftHand();
+                }
+            } else {
+                handAutoAdvanceHold = 0;
+            }
+        }
+    }
+
+    function updateBestDisplay() {
+        const best = Math.max(rightPeakKg, leftPeakKg);
+        document.getElementById('best-peak').innerText = best > 0 ? best.toFixed(1) : '--';
+    }
+
+    // ==========================================
+    // 7. 正面人臉特徵提取與比對（僅比對 face_encoding.front）
+    // ==========================================
+    function extractFrontDescriptor(landmarks) {
+        const leftEyeOuter = landmarks[33];
+        const rightEyeOuter = landmarks[263];
+        const noseTip = landmarks[1];
+        const eyeDist = Math.hypot(rightEyeOuter.x - leftEyeOuter.x, rightEyeOuter.y - leftEyeOuter.y);
+        if (eyeDist < 0.04) return null;
+
+        // 檢查是否為正面：鼻尖應大致位於左右眼中心附近，避免側臉誤配正面編碼
+        const eyeMidX = (leftEyeOuter.x + rightEyeOuter.x) / 2;
+        const yawOffset = Math.abs(noseTip.x - eyeMidX) / eyeDist;
+        if (yawOffset > 0.28) return null;
+
+        const center = {
+            x: eyeMidX,
+            y: (leftEyeOuter.y + rightEyeOuter.y) / 2
+        };
+
+        const keyIndices = [
+            1, 4, 5, 6, 10, 13, 14, 17, 33, 61, 133, 152, 199,
+            234, 263, 291, 362, 454, 70, 105, 107, 300, 334, 336
+        ];
+
+        const vec = [];
+        for (const idx of keyIndices) {
+            const pt = landmarks[idx];
+            vec.push((pt.x - center.x) / eyeDist);
+            vec.push((pt.y - center.y) / eyeDist);
+            vec.push((pt.z - leftEyeOuter.z) / eyeDist);
+        }
+        return vec;
+    }
+
+    function compareVectors(v1, v2) {
+        if (!Array.isArray(v1) || !Array.isArray(v2) || v1.length === 0 || v2.length === 0) return Infinity;
+        if (v1.length === v2.length) {
+            let sumSq = 0;
+            for (let i = 0; i < v1.length; i++) {
+                const d = Number(v1[i]) - Number(v2[i]);
+                sumSq += d * d;
+            }
+            return Math.sqrt(sumSq / v1.length);
+        }
+        // 若外部嵌入向量維度不同，改用餘弦距離（1 - cosine similarity）比對
+        let dot = 0, normA = 0, normB = 0;
+        const len = Math.min(v1.length, v2.length);
+        for (let i = 0; i < len; i++) {
+            const a = Number(v1[i]);
+            const b = Number(v2[i]);
+            dot += a * b;
+            normA += a * a;
+            normB += b * b;
+        }
+        if (normA === 0 || normB === 0) return Infinity;
+        return 1 - (dot / (Math.sqrt(normA) * Math.sqrt(normB)));
+    }
+
+    function findBestFrontMatch(descriptor) {
+        if (!descriptor || registeredFaces.length === 0) return null;
+        let bestStudent = null;
+        let minDistance = Infinity;
+        let threshold = 0.085;
+
+        for (const stu of registeredFaces) {
+            if (!Array.isArray(stu.frontEncoding) || stu.frontEncoding.length === 0) continue;
+            const dist = compareVectors(descriptor, stu.frontEncoding);
+            const curThreshold = (descriptor.length === stu.frontEncoding.length) ? 0.085 : 0.25;
+            if (dist < minDistance) {
+                minDistance = dist;
+                bestStudent = stu;
+                threshold = curThreshold;
+            }
+        }
+        return (minDistance < threshold) ? bestStudent : null;
+    }
+
+    function lockRecognizedStudent(student) {
+        currentStudent = student;
+        flowState = 'WAIT_OK';
+        okGestureStreak = 0;
+
+        document.getElementById('register-box').classList.add('hidden');
+        document.getElementById('current-student-display').innerText = `${student.id} - ${student.name}`;
+        document.getElementById('current-student-display').className = 'text-lg font-bold text-green-400';
+        if (student.avatar) {
+            document.getElementById('student-avatar').src = student.avatar;
+        }
+
+        setPrompt(
+            `✅ 已識別考生：${student.name}（${student.id}），請向鏡頭比出「👌 OK」手勢開始！`,
+            '步驟 2/4：請比出「👌 OK」手勢開始'
+        );
+        speak(`你好 ${student.name}，請比出 OK 手勢開始測試。`, true);
+    }
+
+    function resetToFaceRecognition(manualSwitch = false) {
+        clearInterval(measureInterval);
+        flowState = 'RECOGNIZING';
+        currentStudent = null;
+        faceMatchStreak = 0;
+        lastMatchedId = null;
+        okGestureStreak = 0;
+        rightPeakKg = 0;
+        leftPeakKg = 0;
+
+        document.getElementById('countdown-overlay').classList.add('hidden');
+        document.getElementById('current-student-display').innerText = '正在掃描正面人臉識別中...';
+        document.getElementById('current-student-display').className = 'text-lg font-bold text-yellow-400';
+        document.getElementById('student-avatar').src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23374151'/%3E%3Ctext x='32' y='40' font-size='28' text-anchor='middle' fill='%239ca3af'%3E👤%3C/text%3E%3C/svg%3E";
+
+        document.getElementById('right-peak').innerText = '--';
+        document.getElementById('left-peak').innerText = '--';
+        document.getElementById('best-peak').innerText = '--';
+        document.getElementById('measure-timer').innerText = '-- s';
+
+        document.getElementById('card-right').className = 'bg-gray-900 border-2 border-gray-700 rounded-xl p-3';
+        document.getElementById('card-left').className = 'bg-gray-900 border-2 border-gray-700 rounded-xl p-3';
+
+        document.getElementById('btn-skip-side').disabled = true;
+        document.getElementById('btn-retry-test').disabled = true;
+        document.getElementById('btn-confirm-upload').disabled = true;
+
+        setPrompt('請下一位考生正對鏡頭進行正面人臉識別。', '步驟 1/4：請正對鏡頭進行正面人臉識別');
+        if (manualSwitch) {
+            speak('已切換測試者，請下一位同學正對鏡頭。', true);
+        }
+    }
+
+    // ==========================================
+    // 8. 「👌 OK」手勢偵測與三秒倒數 ➔ 左右手量測
+    // ==========================================
+    function dist2D(p1, p2) {
+        return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    }
+
+    function isOkGesture(landmarks) {
+        if (!landmarks || landmarks.length < 21) return false;
+        const wrist = landmarks[0];
+        const thumbTip = landmarks[4];
+        const indexTip = landmarks[8];
+        const middleTip = landmarks[12];
+        const ringTip = landmarks[16];
+        const pinkyTip = landmarks[20];
+        const middleMcp = landmarks[9];
+
+        const handScale = Math.max(dist2D(wrist, middleMcp), 0.05);
+        const isPinched = dist2D(thumbTip, indexTip) < handScale * 0.45;
+        const middleExtended = dist2D(wrist, middleTip) > dist2D(wrist, landmarks[10]) * 1.15;
+        const ringExtended = dist2D(wrist, ringTip) > dist2D(wrist, landmarks[14]) * 1.15;
+        const pinkyExtended = dist2D(wrist, pinkyTip) > dist2D(wrist, landmarks[18]) * 1.15;
+
+        return isPinched && middleExtended && ringExtended && pinkyExtended;
+    }
+
+    function startThreeSecondCountdown() {
+        flowState = 'COUNTDOWN';
+        let count = 3;
+        const overlay = document.getElementById('countdown-overlay');
+        const numEl = document.getElementById('countdown-number');
+        overlay.classList.remove('hidden');
+        numEl.innerText = count;
+
+        setPrompt(`👌 OK 手勢確認！倒數 ${count} 秒，請右手握緊握力計準備...`, '準備倒數：3');
+        speak('3', true);
+
+        const timer = setInterval(() => {
+            count--;
+            if (count > 0) {
+                numEl.innerText = count;
+                setPrompt(`倒數 ${count} 秒，請右手準備...`, `準備倒數：${count}`);
+                speak(count.toString(), true);
+            } else if (count === 0) {
+                numEl.innerText = '開始！';
+                speak('開始', true);
+            } else {
+                clearInterval(timer);
+                overlay.classList.add('hidden');
+                beginRightHandMeasurement();
+            }
+        }, 1000);
+    }
+
+    function beginRightHandMeasurement() {
+        flowState = 'MEASURE_RIGHT';
+        rightPeakKg = 0.0;
+        handAutoAdvanceHold = 0;
+        measureSecondsLeft = 8;
+
+        document.getElementById('right-peak').innerText = '0.0';
+        document.getElementById('card-right').className = 'bg-gray-900 border-2 border-yellow-400 rounded-xl p-3';
+        document.getElementById('card-left').className = 'bg-gray-900 border-2 border-gray-700 rounded-xl p-3';
+        document.getElementById('btn-skip-side').disabled = false;
+        document.getElementById('btn-retry-test').disabled = false;
+        document.getElementById('measure-timer').innerText = `${measureSecondsLeft} s`;
+
+        setPrompt('👉 第一步：請用【右手】全力握緊握力計！', '步驟 3/4：正在量測【右手】');
+        speak('請用右手全力握緊握力計', true);
+
+        clearInterval(measureInterval);
+        measureInterval = setInterval(() => {
+            measureSecondsLeft--;
+            document.getElementById('measure-timer').innerText = `${Math.max(0, measureSecondsLeft)} s`;
+            if (measureSecondsLeft <= 0) {
+                finishRightHand();
+            }
+        }, 1000);
+    }
+
+    function finishRightHand() {
+        if (flowState !== 'MEASURE_RIGHT') return;
+        clearInterval(measureInterval);
+        flowState = 'TRANSITION';
+
+        document.getElementById('right-peak').innerText = rightPeakKg.toFixed(1);
+        document.getElementById('card-right').className = 'bg-gray-900 border-2 border-green-500 rounded-xl p-3';
+
+        setPrompt(`右手成績 ${rightPeakKg.toFixed(1)} 公斤！請換【左手】準備...`, '準備切換左手...');
+        speak(`右手成績 ${rightPeakKg.toFixed(1)} 公斤，請換左手準備`, true);
+
+        setTimeout(() => {
+            if (flowState === 'TRANSITION') {
+                beginLeftHandMeasurement();
+            }
+        }, 3000);
+    }
+
+    function beginLeftHandMeasurement() {
+        flowState = 'MEASURE_LEFT';
+        leftPeakKg = 0.0;
+        handAutoAdvanceHold = 0;
+        measureSecondsLeft = 8;
+
+        document.getElementById('left-peak').innerText = '0.0';
+        document.getElementById('card-left').className = 'bg-gray-900 border-2 border-yellow-400 rounded-xl p-3';
+        document.getElementById('measure-timer').innerText = `${measureSecondsLeft} s`;
+
+        setPrompt('👈 第二步：請用【左手】全力握緊握力計！', '步驟 3/4：正在量測【左手】');
+        speak('開始，請用左手全力握緊握力計', true);
+
+        clearInterval(measureInterval);
+        measureInterval = setInterval(() => {
+            measureSecondsLeft--;
+            document.getElementById('measure-timer').innerText = `${Math.max(0, measureSecondsLeft)} s`;
+            if (measureSecondsLeft <= 0) {
+                finishLeftHand();
+            }
+        }, 1000);
+    }
+
+    function finishLeftHand() {
+        if (flowState !== 'MEASURE_LEFT') return;
+        clearInterval(measureInterval);
+        flowState = 'WAIT_CONFIRM';
+
+        document.getElementById('left-peak').innerText = leftPeakKg.toFixed(1);
+        document.getElementById('card-left').className = 'bg-gray-900 border-2 border-green-500 rounded-xl p-3';
+        document.getElementById('measure-timer').innerText = '完成';
+        document.getElementById('btn-skip-side').disabled = true;
+        document.getElementById('btn-confirm-upload').disabled = false;
+
+        updateBestDisplay();
+        const best = Math.max(rightPeakKg, leftPeakKg);
+
+        setPrompt(
+            `🎉 測試完成！右手 ${rightPeakKg.toFixed(1)} kg、左手 ${leftPeakKg.toFixed(1)} kg（最佳 ${best.toFixed(1)} kg）。請按「確定並上傳」儲存成績！`,
+            '步驟 4/4：請按確定上傳成績'
+        );
+        speak(`測試完成，右手 ${rightPeakKg.toFixed(1)} 公斤，左手 ${leftPeakKg.toFixed(1)} 公斤，請按確定上傳成績。`, true);
+    }
+
+    function finishCurrentHandEarly() {
+        if (flowState === 'MEASURE_RIGHT') finishRightHand();
+        else if (flowState === 'MEASURE_LEFT') finishLeftHand();
+    }
+
+    function restartCurrentStudentTest() {
+        if (!currentStudent) return;
+        clearInterval(measureInterval);
+        rightPeakKg = 0;
+        leftPeakKg = 0;
+        document.getElementById('right-peak').innerText = '--';
+        document.getElementById('left-peak').innerText = '--';
+        document.getElementById('best-peak').innerText = '--';
+        document.getElementById('btn-confirm-upload').disabled = true;
+        startThreeSecondCountdown();
+    }
+
+    // ==========================================
+    // 9. 按確定上傳數據至 Supabase（grip_stregth_L / R / best）
+    // ==========================================
+    async function confirmAndUploadScore() {
+        if (!currentStudent) return;
+        const btn = document.getElementById('btn-confirm-upload');
+        btn.disabled = true;
+        btn.innerText = '⏳ 正在上傳...';
+
+        const rVal = parseFloat(rightPeakKg.toFixed(1));
+        const lVal = parseFloat(leftPeakKg.toFixed(1));
+        const bestVal = parseFloat(Math.max(rVal, lVal).toFixed(1));
+        const nowIso = new Date().toISOString();
+
+        const rowsToInsert = [
+            { student_id: currentStudent.id, category: 'grip_stregth_R', score_value: rVal, created_at: nowIso },
+            { student_id: currentStudent.id, category: 'grip_stregth_L', score_value: lVal, created_at: nowIso },
+            { student_id: currentStudent.id, category: 'grip_stregth_best', score_value: bestVal, created_at: nowIso }
+        ];
+
+        const localRecords = JSON.parse(localStorage.getItem('grip_exam_records') || '[]');
+        localRecords.unshift(...rowsToInsert);
+        localStorage.setItem('grip_exam_records', JSON.stringify(localRecords));
+
+        let uploadOk = true;
+        if (supabaseClient) {
+            const { error } = await supabaseClient
+                .from('fitness_records')
+                .insert(rowsToInsert);
+
+            if (error) {
+                console.error('Supabase 上傳失敗:', error);
+                uploadOk = false;
+                alert(`雲端上傳失敗（已先存於本機）：${error.message}`);
+            }
+        }
+
+        btn.innerText = '✅ 確定並上傳雲端成績';
+        if (uploadOk) {
+            speak(`${currentStudent.name} 的成績已上傳，請下一位同學準備。`, true);
+        }
+
+        resetToFaceRecognition(false);
+    }
+
+    // ==========================================
+    // 10. 相機啟動與 MediaPipe FaceMesh / Hands 迴圈
+    // ==========================================
+    const videoEl = document.getElementById('webcam');
+    const overlayCanvas = document.getElementById('overlay-canvas');
+    const overlayCtx = overlayCanvas.getContext('2d');
+    const cameraSelect = document.getElementById('camera-select');
+    let currentStream = null;
+
+    const faceMesh = new FaceMesh({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+    });
+    faceMesh.setOptions({
+        maxNumFaces: 1,
+        refineLandmarks: false,
+        minDetectionConfidence: 0.6,
+        minTrackingConfidence: 0.6
+    });
+    faceMesh.onResults((results) => {
+        if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+            latestFaceLandmarks = results.multiFaceLandmarks[0];
+            latestFaceDescriptor = extractFrontDescriptor(latestFaceLandmarks);
+        } else {
+            latestFaceLandmarks = null;
+            latestFaceDescriptor = null;
+        }
+    });
+
+    const hands = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+    hands.setOptions({
+        maxNumHands: 2,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.6,
+        minTrackingConfidence: 0.5
+    });
+    hands.onResults((results) => {
+        if (flowState !== 'WAIT_OK') return;
+        const allHands = results.multiHandLandmarks || [];
+        const detectedOk = allHands.some(lm => isOkGesture(lm));
+
+        if (detectedOk) {
+            okGestureStreak++;
+            setPrompt(`👌 偵測到 OK 手勢 (${okGestureStreak}/4)...`);
+            if (okGestureStreak >= 4) {
+                okGestureStreak = 0;
+                startThreeSecondCountdown();
+            }
+        } else {
+            okGestureStreak = 0;
+        }
+    });
+
+    async function initCameras() {
+        try {
+            const temp = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+            temp.getTracks().forEach(t => t.stop());
+
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const cams = devices.filter(d => d.kind === 'videoinput');
+            cameraSelect.innerHTML = '';
+            cams.forEach((cam, i) => {
+                const opt = document.createElement('option');
+                opt.value = cam.deviceId;
+                opt.text = cam.label || `鏡頭 ${i + 1}`;
+                cameraSelect.appendChild(opt);
+            });
+
+            const frontCam = cams.find(c => /front|user|前/i.test(c.label)) || cams[0];
+            if (frontCam) {
+                cameraSelect.value = frontCam.deviceId;
+                await startCamera(frontCam.deviceId);
+            } else {
+                await startCamera(null);
+            }
+
+            cameraSelect.onchange = () => startCamera(cameraSelect.value);
+        } catch (err) {
+            console.error('鏡頭初始化失敗:', err);
+        }
+    }
+
+    async function startCamera(deviceId) {
+        if (currentStream) {
+            currentStream.getTracks().forEach(t => t.stop());
+        }
+        const constraints = {
+            video: deviceId
+                ? { deviceId: { exact: deviceId }, width: { ideal: 640 }, height: { ideal: 480 } }
+                : { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }
+        };
+        currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+        videoEl.srcObject = currentStream;
+        await videoEl.play();
+        requestAnimationFrame(visionLoop);
+    }
+
+    async function visionLoop() {
+        if (videoEl.readyState >= 2) {
+            overlayCanvas.width = videoEl.videoWidth;
+            overlayCanvas.height = videoEl.videoHeight;
+            overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+            if (flowState === 'RECOGNIZING') {
+                await faceMesh.send({ image: videoEl });
+                drawFaceBoxAndMatch();
+            }
+
+            if (flowState === 'WAIT_OK') {
+                await hands.send({ image: videoEl });
+            }
+        }
+        requestAnimationFrame(visionLoop);
+    }
+
+    function drawFaceBoxAndMatch() {
+        const regBox = document.getElementById('register-box');
+        if (!latestFaceLandmarks) {
+            faceMatchStreak = 0;
+            lastMatchedId = null;
+            regBox.classList.add('hidden');
+            return;
+        }
+
+        let minX = 1, maxX = 0, minY = 1, maxY = 0;
+        for (const pt of latestFaceLandmarks) {
+            if (pt.x < minX) minX = pt.x;
+            if (pt.x > maxX) maxX = pt.x;
+            if (pt.y < minY) minY = pt.y;
+            if (pt.y > maxY) maxY = pt.y;
+        }
+        const w = overlayCanvas.width;
+        const h = overlayCanvas.height;
+        const boxX = (1 - maxX) * w;
+        const boxY = minY * h;
+        const boxW = (maxX - minX) * w;
+        const boxH = (maxY - minY) * h;
+
+        if (!latestFaceDescriptor) {
+            faceMatchStreak = 0;
+            lastMatchedId = null;
+            overlayCtx.lineWidth = 3;
+            overlayCtx.strokeStyle = '#f59e0b';
+            overlayCtx.strokeRect(boxX, boxY, boxW, boxH);
+            overlayCtx.fillStyle = '#fbbf24';
+            overlayCtx.font = 'bold 16px sans-serif';
+            overlayCtx.fillText('請正對鏡頭（正面角度）', boxX, Math.max(24, boxY - 8));
+            return;
+        }
+
+        const matched = findBestFrontMatch(latestFaceDescriptor);
+        overlayCtx.lineWidth = 3;
+        overlayCtx.strokeStyle = matched ? '#22c55e' : '#3b82f6';
+        overlayCtx.strokeRect(boxX, boxY, boxW, boxH);
+
+        if (matched) {
+            regBox.classList.add('hidden');
+            if (matched.id === lastMatchedId) {
+                faceMatchStreak++;
+            } else {
+                lastMatchedId = matched.id;
+                faceMatchStreak = 1;
+            }
+            overlayCtx.fillStyle = '#22c55e';
+            overlayCtx.font = 'bold 18px sans-serif';
+            overlayCtx.fillText(`正面識別中: ${matched.id} ${matched.name} (${faceMatchStreak}/8)`, boxX, Math.max(24, boxY - 8));
+
+            if (faceMatchStreak >= 8) {
+                lockRecognizedStudent(matched);
+            }
+        } else {
+            faceMatchStreak = 0;
+            lastMatchedId = null;
+            regBox.classList.remove('hidden');
+            overlayCtx.fillStyle = '#60a5fa';
+            overlayCtx.font = 'bold 16px sans-serif';
+            overlayCtx.fillText('未匹配正面人臉：可從下方選取或輸入學號', boxX, Math.max(24, boxY - 8));
+        }
+    }
+
+    // ==========================================
+    // 11. 歷史紀錄（整合 grip_stregth_R / L / best）與人臉庫檢視
+    // ==========================================
+    function groupGripRows(rows) {
+        const grouped = new Map();
+        for (const r of rows) {
+            const key = `${r.student_id}__${(r.created_at || '').slice(0, 19)}`;
+            if (!grouped.has(key)) {
+                const stu = registeredFaces.find(s => s.id === r.student_id);
+                grouped.set(key, {
+                    created_at: r.created_at,
+                    student_id: r.student_id,
+                    student_name: stu ? stu.name : '',
+                    R: '-',
+                    L: '-',
+                    best: '-'
+                });
+            }
+            const item = grouped.get(key);
+            if (r.category === 'grip_stregth_R') item.R = r.score_value;
+            else if (r.category === 'grip_stregth_L') item.L = r.score_value;
+            else if (r.category === 'grip_stregth_best') item.best = r.score_value;
+        }
+        return Array.from(grouped.values()).slice(0, 20);
+    }
+
+    async function loadHistoryFromSupabase() {
+        const tbody = document.getElementById('history-table-body');
+        tbody.innerHTML = '<tr><td colspan="5" class="py-4 text-center text-gray-400">載入中...</td></tr>';
+
+        const categories = ['grip_stregth_R', 'grip_stregth_L', 'grip_stregth_best'];
+        if (supabaseClient) {
+            const { data, error } = await supabaseClient
+                .from('fitness_records')
+                .select('student_id, category, score_value, created_at')
+                .in('category', categories)
+                .order('created_at', { ascending: false })
+                .limit(60);
+
+            if (!error && data && data.length > 0) {
+                const grouped = groupGripRows(data);
+                tbody.innerHTML = grouped.map(row => {
+                    const t = new Date(row.created_at).toLocaleString('zh-HK');
+                    const nameTag = row.student_name ? ` (${row.student_name})` : '';
+                    return `
+                        <tr class="border-b border-gray-700/60">
+                            <td class="py-2 text-gray-300">${t}</td>
+                            <td class="py-2 font-semibold">${row.student_id}${nameTag}</td>
+                            <td class="py-2 font-mono">${row.R}</td>
+                            <td class="py-2 font-mono">${row.L}</td>
+                            <td class="py-2 font-mono font-bold text-green-400">${row.best} kg</td>
+                        </tr>
+                    `;
+                }).join('');
+                return;
+            }
+        }
+
+        const local = JSON.parse(localStorage.getItem('grip_exam_records') || '[]')
+            .filter(r => categories.includes(r.category));
+        if (local.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="py-4 text-center text-gray-400">尚無考試紀錄</td></tr>';
+            return;
+        }
+        const groupedLocal = groupGripRows(local);
+        tbody.innerHTML = groupedLocal.map(r => `
+            <tr class="border-b border-gray-700/60">
+                <td class="py-2 text-gray-300">${new Date(r.created_at).toLocaleString('zh-HK')}</td>
+                <td class="py-2 font-semibold">${r.student_id}</td>
+                <td class="py-2 font-mono">${r.R}</td>
+                <td class="py-2 font-mono">${r.L}</td>
+                <td class="py-2 font-mono font-bold text-green-400">${r.best} kg</td>
+            </tr>
+        `).join('');
+    }
+
+    function renderFaceLibrary() {
+        const grid = document.getElementById('face-list-grid');
+        if (registeredFaces.length === 0) {
+            grid.innerHTML = '<div class="col-span-3 text-center text-gray-400 py-8">Supabase 學生人臉庫暫無資料</div>';
+            return;
+        }
+        const defaultAvatar = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23374151'/%3E%3Ctext x='32' y='40' font-size='28' text-anchor='middle' fill='%239ca3af'%3E👤%3C/text%3E%3C/svg%3E";
+        grid.innerHTML = registeredFaces.map(s => {
+            const hasFront = Array.isArray(s.frontEncoding) && s.frontEncoding.length > 0;
+            return `
+                <div class="bg-gray-800 border border-gray-700 rounded-xl p-3 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <img src="${s.avatar || defaultAvatar}" class="w-12 h-12 rounded-full object-cover border ${hasFront ? 'border-green-500' : 'border-yellow-500'}">
+                        <div>
+                            <div class="font-bold text-sm">${s.name}</div>
+                            <div class="text-xs text-gray-400">${s.id}</div>
+                            <div class="text-[11px] ${hasFront ? 'text-green-400' : 'text-yellow-400'}">${hasFront ? '● front 編碼已就緒' : '○ 缺少 front 編碼'}</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+        await initCameras();
+        await loadStudentFacesFromSupabase();
+    });
+</script>
+</body>
+</html>
