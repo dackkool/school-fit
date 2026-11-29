@@ -567,15 +567,15 @@
         bleBuf = [];
         try {
             await chWrite.writeValueWithoutResponse(CMD_ZERO_A);
-            await new Promise(r => setTimeout(r, 80));
+            await new Promise(r => setTimeout(r, 400));
             await chWrite.writeValueWithoutResponse(CMD_ZERO_B);
-            await new Promise(r => setTimeout(r, 250));
+            await new Promise(r => setTimeout(r, 800));
         } catch (e) {
             try {
                 await chWrite.writeValueWithResponse(CMD_ZERO_A);
-                await new Promise(r => setTimeout(r, 80));
+                await new Promise(r => setTimeout(r, 400));
                 await chWrite.writeValueWithResponse(CMD_ZERO_B);
-                await new Promise(r => setTimeout(r, 250));
+                await new Promise(r => setTimeout(r, 800));
             } catch (e2) {}
         }
         startBLEPolling();
