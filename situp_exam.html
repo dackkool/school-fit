@@ -401,13 +401,12 @@
             <div>
                 <h1>一分鐘仰臥起坐考試</h1>
                 <div class="subtitle">
-                    操作者：<span id="session-user-badge" style="font-weight:bold;color:#c2185b;">驗證中...</span> · 寫入 <code style="color:#1565c0;">exam_records</code>
+                    操作者：<span id="session-user-badge" style="font-weight:bold;color:#c2185b;">驗證中...</span>
                 </div>
             </div>
 
             <!-- 當前考生顯示（先認學生樣，再開始測試） -->
             <div class="student-card">
-                <div style="font-size:0.72rem;color:#8d6e63;">① 當前考生（唯讀 students_db.face_encoding.front）</div>
                 <div id="current-student-display" class="student-name">請正對鏡頭進行正面人臉識別...</div>
                 <div id="current-student-meta" class="student-meta">人臉庫狀態：<span id="db-face-count-badge">載入中...</span></div>
                 <button type="button" class="small-btn" onclick="resetStudentRecognition(true)">🔄 換人 / 重新認人</button>
@@ -456,8 +455,7 @@
         <!-- TAB 2: 考試紀錄（exam_records） -->
         <div id="tab-history" class="tab-content" style="display: none;">
             <div>
-                <h1>仰臥起坐考試紀錄 (exam_records)</h1>
-                <div class="subtitle">顯示最近 exam_records（category = situp）成績</div>
+                <h1>仰臥起坐考試紀錄</h1>
             </div>
 
             <div id="history-box">
