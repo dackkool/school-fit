@@ -80,7 +80,6 @@
         <!-- 當前考生卡片 + 縮小版鏡頭預覽（認出人後鏡頭自動縮到此處右側） -->
         <div class="w-full bg-gray-800 border border-gray-700 rounded-xl p-3 mb-4 flex flex-wrap justify-between items-center gap-3">
             <div class="flex-1 min-w-[220px]">
-                <div class="text-xs text-gray-400">② 當前測試考生（唯讀 students_db.face_encoding.front）</div>
                 <div id="current-student-display" class="text-xl font-bold text-yellow-400 mt-0.5">等待連接藍牙...</div>
                 <div id="current-student-meta" class="text-xs text-gray-400 mt-0.5">請先點擊上方「連接 JX-180」</div>
                 <div class="mt-2">
@@ -214,7 +213,7 @@
     <!-- ==================== 分頁 2：歷史往績（只以 exam_records 為準） ==================== -->
     <main id="view-history" class="w-full max-w-3xl hidden">
         <div class="flex justify-between items-center mb-4 border-b border-gray-700 pb-2">
-            <h2 class="text-xl font-bold">📈 學生握力考試紀錄 (exam_records)</h2>
+            <h2 class="text-xl font-bold">📈 學生握力考試紀錄</h2>
             <button onclick="loadHistoryFromSupabase()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded text-sm">🔄 重新整理</button>
         </div>
         <div class="bg-gray-800 rounded-xl p-4 shadow overflow-x-auto">
@@ -239,7 +238,7 @@
     <main id="view-faces" class="w-full max-w-3xl hidden">
         <div class="flex flex-wrap justify-between items-center gap-2 mb-3 border-b border-gray-700 pb-2">
             <div>
-                <h2 class="text-xl font-bold">🧑‍🎓 students_db 正面人臉庫（同班排序 · 7天內考試狀態）</h2>
+                <h2 class="text-xl font-bold">🧑‍🎓 正面人臉庫（同班排序 · 7天內考試狀態）</h2>
                 <p id="faces-summary-text" class="text-xs text-gray-400 mt-0.5">統計載入中...</p>
             </div>
             <div class="flex items-center gap-2">
@@ -249,7 +248,7 @@
                 <button onclick="refreshFacesAndExamStatus()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 rounded text-xs font-bold">🔄 重新整理</button>
             </div>
         </div>
-        <p class="text-xs text-gray-400 mb-3">唯讀讀取 <code class="text-blue-300">students_db.face_encoding.front</code>；以最近 <strong class="text-yellow-300">7 天</strong> 內 <code class="text-blue-300">exam_records</code> 判斷是否已完成本次考試。</p>
+        <p class="text-xs text-gray-400 mb-3">以最近 <strong class="text-yellow-300">7 天</strong> 內判斷是否已完成本次考試。</p>
         <div id="face-list-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3"></div>
     </main>
 
