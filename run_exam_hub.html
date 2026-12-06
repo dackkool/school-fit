@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>全班智慧跑圈統籌主機 | EveryCone Hub</title>
+    <title>全班智慧跑圈統籌主機 | Run Exam Hub</title>
     <!-- Supabase JS 庫 -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     
@@ -45,14 +45,14 @@
         button.btn-primary { width: 100%; padding: 10px; font-size: 1rem; border: none; border-radius: 20px; cursor: pointer; font-weight: bold; color: white; background-color: #1565c0; margin-top: 5px; }
         button.btn-primary:hover { opacity: 0.9; }
 
-        /* EveryCone 賽事控制面板樣式 */
+        /* Run Exam 賽事控制面板樣式 */
         .control-panel { background: #e3f2fd; border: 1.5px solid #90caf9; border-radius: 12px; padding: 12px; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     </style>
 </head>
 <body>
 
 <div id="main-card">
-    <h1>全班智慧跑圈統籌主機 (EveryCone Hub)</h1>
+    <h1>全班智慧跑圈統籌主機 (Run Exam Hub)</h1>
     <div class="subtitle">限時跑圈挑戰・Track Points 過站統計・多站順序驗證・即時排行榜與 CSV 匯出 <span id="session-badge" style="color: #d32f2f; font-weight: bold;"></span></div>
 
     <div class="status-grid" id="status-grid-container"></div>
@@ -148,10 +148,10 @@
     let trackpointHeartbeats = {};
     let studentNameMap = {}; // 學號對應姓名的快取
 
-    // 🔑 產生 EveryCone 賽事房號
+    // 🔑 產生 Run Exam 賽事房號
     const raceSessionId = 'race_' + Math.random().toString(36).substring(2, 9);
 
-    // 🏆 EveryCone 獨立賽事數據結構
+    // 🏆 Run Exam 獨立賽事數據結構
     let liveRaceData = {};
     let calculatedRankings = []; 
 
@@ -161,7 +161,7 @@
     let isRaceStarted = false;
 
     window.addEventListener('DOMContentLoaded', async () => {
-        document.getElementById('session-badge').innerText = `[ EveryCone 房號: ${raceSessionId}]`;
+        document.getElementById('session-badge').innerText = `[ Run_exam 房號: ${raceSessionId}]`;
         updateStatusGrid();
         generateQRCodes();
         initHubRealtime();
@@ -242,9 +242,9 @@
         document.getElementById('start-race-btn').disabled = true;
         document.getElementById('start-race-btn').style.backgroundColor = '#ccc';
 
-        speak(`EveryCone 比賽開始，限時 ${minutes} 分鐘，請加油！`);
+        speak(`比賽開始，限時 ${minutes} 分鐘，請加油！`);
         const logBox = document.getElementById('live-log');
-        logBox.innerHTML = `<div class="log-item" style="color: #2e7d32; font-weight: bold;"><span>🚀 ${minutes} 分鐘 EveryCone 比賽正式開始！</span></div>` + logBox.innerHTML;
+        logBox.innerHTML = `<div class="log-item" style="color: #2e7d32; font-weight: bold;"><span>🚀 ${minutes} 分鐘，比賽正式開始！</span></div>` + logBox.innerHTML;
 
         raceInterval = setInterval(() => {
             secondsLeft--;
@@ -260,7 +260,7 @@
                 clearInterval(raceInterval);
                 isRaceStarted = false;
                 document.getElementById('race-timer-display').innerText = "比賽結束";
-                speak("時間到！EveryCone 比賽結束，請停止跑步！");
+                speak("時間到！比賽結束，請停止跑步！");
                 logBox.innerHTML = `<div class="log-item" style="color: #d32f2f; font-weight: bold;"><span>🏁 時間到！比賽結束，正在計算總 Track Points 及圈數...</span></div>` + logBox.innerHTML;
                 renderCurrentRaceRanking(); // 自動結算排行榜
             }
@@ -324,7 +324,7 @@
         }
     }
 
-    // 🏆 EveryCone 計分邏輯：6圈得1分，之後每多一圈多1分（未滿6圈為0分）
+    // 🏆 Run Exam 計分邏輯：6圈得1分，之後每多一圈多1分（未滿6圈為0分）
     function calculateRunningScore(laps) {
         if (laps < 6) return 0;
         return 1 + (laps - 6);
@@ -376,7 +376,7 @@
             `;
         });
 
-        summary.innerHTML = `🏁 <b>EveryCone 本次比賽已結算：</b> 共 ${calculatedRankings.length} 名學生統計完畢！`;
+        summary.innerHTML = `🏁 <b>本次比賽已結算：</b> 共 ${calculatedRankings.length} 名學生統計完畢！`;
     }
 
     function exportToCSV() {
@@ -398,14 +398,14 @@
         
         const today = new Date().toISOString().slice(0, 10);
         link.setAttribute("href", url);
-        link.setAttribute("download", `EveryCone_Race_${raceSessionId}_${today}.csv`);
+        link.setAttribute("download", `Run_Exam_${raceSessionId}_${today}.csv`);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
     }
 
     function resetCurrentRace() {
-        if (confirm('確定要重置並開始一場全新的 EveryCone 比賽嗎？過點與計時紀錄將被清空！')) {
+        if (confirm('確定要重置並開始一場全新的比賽嗎？過點與計時紀錄將被清空！')) {
             clearInterval(raceInterval);
             isRaceStarted = false;
             secondsLeft = 0;
