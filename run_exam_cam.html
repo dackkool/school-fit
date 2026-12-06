@@ -74,18 +74,15 @@
 
     window.addEventListener('DOMContentLoaded', async () => {
         const urlParams = new URLSearchParams(window.location.search);
-        const sessionParam = (urlParams.get('session') || '').trim();
-        const roleParam = (urlParams.get('role') || '').trim();
+        role = urlParams.get('role') || 'cp1';
+        sessionId = urlParams.get('session') || 'default';
 
         // 必須由 run_exam_hub 掃 QR 帶入有效的 session（亦可視需要同時要求 role）
-        if (!sessionParam || !roleParam)
+        if (!sessionId || !role)
             alert('⚠️ 請先由統籌主機 (run_exam_hub) 掃描分機 QR Code 進入！');
             window.location.replace('index.html');
             return;
         }
-
-        role = urlParams.get('role') || 'cp1';
-        sessionId = urlParams.get('session') || 'default';
 
         document.getElementById('badge').innerText = `📡 分站相機：${role.toUpperCase()} (多角度識別已啟用)`;
 
