@@ -280,8 +280,8 @@
   import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 
   // 1. Supabase 設定（參照 situp.html 寫法）
-  const SUPABASE_URL = window.SUPABASE_URL || localStorage.getItem("SUPABASE_URL") || "url";
-  const SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || localStorage.getItem("SUPABASE_ANON_KEY") || "anon key";
+  const SUPABASE_URL = 'https://yenaiiwhfqgksuofnrjn.supabase.co'; 
+  const SUPABASE_ANON_KEY = 'sb_publishable_umYVSQBbOX8yQgdxL5TlbA_X9CXZKP_'; 
   const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
   // 2. 參照 situp.html 檢查是否經 index.html 登入進入
