@@ -932,15 +932,33 @@
             videoElement.srcObject = currentStream;
             await videoElement.play();
 
+            //const track = currentStream.getVideoTracks()[0];
+            //const label = (track && track.label ? track.label : '').toLowerCase();
+            //if (label.includes('back') || label.includes('environment') || label.includes('後')) {
+            //    isFrontCamera = false;
+            //} else if (label.includes('front') || label.includes('user') || label.includes('前')) {
+            //    isFrontCamera = true;
+            //} else {
+            //    isFrontCamera = !deviceId;
+            //}
+
             const track = currentStream.getVideoTracks()[0];
-            const label = (track && track.label ? track.label : '').toLowerCase();
-            if (label.includes('back') || label.includes('environment') || label.includes('後')) {
-                isFrontCamera = false;
-            } else if (label.includes('front') || label.includes('user') || label.includes('前')) {
-                isFrontCamera = true;
+            const settings = track && track.getSettings ? track.getSettings() : {};
+            if (settings.facingMode) {
+                // 手機最準：直接問個 Track 佢係 user 定 environment
+                isFrontCamera = settings.facingMode === 'user';
             } else {
-                isFrontCamera = !deviceId;
+                // 電腦 / 唔回 facingMode 嗰陣：睇返下拉選單揀咗嗰個有冇寫「前置」
+                const selectedText = (cameraSelect.selectedOptions[0]?.text || '').toLowerCase();
+                if (selectedText.includes('前置') || selectedText.includes('front')) {
+                    isFrontCamera = true;
+                } else if (selectedText.includes('後置') || selectedText.includes('back')) {
+                    isFrontCamera = false;
+                } else {
+                    isFrontCamera = true; // 呢個 App 預設就係用前鏡做考試，估唔到就當前鏡
+                }
             }
+            console.log('facingMode:', settings.facingMode, 'isFront:', isFrontCamera);
 
             async function renderFrame() {
                 if (currentTab !== 'challenge' || !currentStream || videoElement.readyState < 2) {
