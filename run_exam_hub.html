@@ -63,7 +63,24 @@
         <button class="tab-btn" onclick="switchTab('ranking')">🏆 本次比賽排行榜 & 匯出</button>
     </div>
 
-    <!-- TAB 1: 獨立賽事實況監控 -->
+    <!-- TAB 1: 生成分機 QR Code -->
+    <div id="tab-qr" class="tab-content" style="display: none;">
+        <div class="input-group">
+            <label>選擇總分站數量 (2 至 8 個 Checkpoints)：</label>
+            <select id="cp-count-select" onchange="generateQRCodes(); updateStatusGrid();">
+                <option value="2">2 個檢查點 (CP1, CP2)</option>
+                <option value="3">3 個檢查點 (CP1, CP2, CP3)</option>
+                <option value="4" selected>4 個檢查點 (CP1 ~ CP4)</option>
+                <option value="5">5 個檢查點 (CP1 ~ CP5)</option>
+                <option value="6">6 個檢查點 (CP1 ~ CP6)</option>
+                <option value="7">7 個檢查點 (CP1 ~ CP7)</option>
+                <option value="8">8 個檢查點 (CP1 ~ CP8)</option>
+            </select>
+        </div>
+        <div class="qr-grid" id="qr-container"></div>
+    </div>
+
+    <!-- TAB 2: 獨立賽事實況監控 -->
     <div id="tab-monitor" class="tab-content active">
         <!-- ⏱️ 限時模式選擇與控制 -->
         <div class="control-panel">
@@ -90,23 +107,6 @@
         <div id="live-log">
             <div style="text-align: center; color: #888; padding: 20px;">比賽準備就緒，確保分機連線後點擊「開始比賽」...</div>
         </div>
-    </div>
-
-    <!-- TAB 2: 生成分機 QR Code -->
-    <div id="tab-qr" class="tab-content" style="display: none;">
-        <div class="input-group">
-            <label>選擇總分站數量 (2 至 8 個 Checkpoints)：</label>
-            <select id="cp-count-select" onchange="generateQRCodes(); updateStatusGrid();">
-                <option value="2">2 個檢查點 (CP1, CP2)</option>
-                <option value="3">3 個檢查點 (CP1, CP2, CP3)</option>
-                <option value="4" selected>4 個檢查點 (CP1 ~ CP4)</option>
-                <option value="5">5 個檢查點 (CP1 ~ CP5)</option>
-                <option value="6">6 個檢查點 (CP1 ~ CP6)</option>
-                <option value="7">7 個檢查點 (CP1 ~ CP7)</option>
-                <option value="8">8 個檢查點 (CP1 ~ CP8)</option>
-            </select>
-        </div>
-        <div class="qr-grid" id="qr-container"></div>
     </div>
 
     <!-- TAB 3: 本次比賽排行榜 & CSV 匯出 -->
