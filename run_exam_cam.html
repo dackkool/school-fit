@@ -60,11 +60,33 @@
     let currentStream = null;
     let activeVideoTrack = null;
 
+    //window.addEventListener('DOMContentLoaded', async () => {
+    //    const urlParams = new URLSearchParams(window.location.search);
+    //    role = urlParams.get('role') || 'cp1';
+    //    sessionId = urlParams.get('session') || 'default';
+    //    
+    //    document.getElementById('badge').innerText = `📡 分站相機：${role.toUpperCase()} (多角度識別已啟用)`;
+
+    //    initTrackpointRealtime();
+    //    await loadModelsAndStudentFaceDB();
+    //    await initCameraDevices();
+    //});
+
     window.addEventListener('DOMContentLoaded', async () => {
         const urlParams = new URLSearchParams(window.location.search);
-        role = urlParams.get('role') || 'cp1';
-        sessionId = urlParams.get('session') || 'default';
-        
+        const sessionParam = (urlParams.get('session') || '').trim();
+        const roleParam = (urlParams.get('role') || '').trim();
+
+        // 必須由 run_exam_hub 掃 QR 帶入有效的 session（亦可視需要同時要求 role）
+        if (!sessionParam || !roleParam)
+            alert('⚠️ 請先由統籌主機 (run_exam_hub) 掃描分機 QR Code 進入！');
+            window.location.replace('index.html');
+            return;
+        }
+
+        sessionId = sessionParam;
+        role = roleParam || 'cp1';
+
         document.getElementById('badge').innerText = `📡 分站相機：${role.toUpperCase()} (多角度識別已啟用)`;
 
         initTrackpointRealtime();
