@@ -360,7 +360,7 @@
   // 5. 只載入當前學生嘅左、中、右 FaceID
   async function loadOnlyCurrentStudentFaceID() {
     const { data, error } = await supabaseClient
-      .from("students")
+      .from("students_db")
       .select("student_id, name, face_encoding")
       .eq("student_id", activeStudentId)
       .limit(1);
