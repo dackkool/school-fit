@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>個人折返跑練習 (3 / 6 / 9 分鐘)</title>
+  <style>
+    :root {
+      --primary: #0f766e;
+      --accent: #16a34a;
+      --warn: #d97706;
+      --danger: #dc2626;
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      background: #134e4a;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255,255,255,0.12);
+    }
+    header h1 { margin: 0; font-size: 19px; font-weight: 800; }
+    .student-badge {
+      background: rgba(255,255,255,0.15);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 14px;
+    }
+    .card {
+      background: var(--card);
+      border-radius: 18px;
+      padding: 16px;
+      margin-bottom: 14px;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    .setup-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 700;
+    }
+    input[type="number"] {
+      width: 100%;
+      padding: 12px;
+      border-radius: 12px;
+      border: 2px solid #334155;
+      background: #0f172a;
+      color: #fff;
+      font-size: 20px;
+      font-weight: 800;
+      text-align: center;
+    }
+    .duration-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .dur-btn {
+      padding: 12px 6px;
+      border-radius: 12px;
+      border: 2px solid #334155;
+      background: #0f172a;
+      color: var(--muted);
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .dur-btn.active {
+      border-color: #2dd4bf;
+      background: #115e59;
+      color: #fff;
+    }
+    .camera-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 3 / 4;
+      background: #000;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 3px solid #334155;
+    }
+    #webcam, #overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+    .hud-top {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 10;
+    }
+    .hud-pill {
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(4px);
+      padding: 8px 14px;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.15);
+    }
+    .hud-pill .lbl { font-size: 11px; color: var(--muted); display: block; }
+    .hud-pill .val { font-size: 26px; font-weight: 900; color: #4ade80; font-variant-numeric: tabular-nums; }
+    .hud-pill .val.time { color: #38bdf8; }
+
+    .countdown-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 110px;
+      font-weight: 900;
+      color: #fde047;
+      text-shadow: 0 6px 24px rgba(0,0,0,0.8);
+      z-index: 15;
+    }
+    .hud-banner {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      background: rgba(15, 118, 110, 0.92);
+      color: #fff;
+      padding: 12px 14px;
+      border-radius: 14px;
+      font-size: 16px;
+      font-weight: 800;
+      text-align: center;
+      z-index: 10;
+    }
+    .hud-banner.warn { background: rgba(180, 83, 9, 0.94); }
+    .hud-banner.done { background: rgba(22, 163, 74, 0.95); }
+
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      text-align: center;
+      margin-top: 12px;
+    }
+    .stat-item {
+      background: #0f172a;
+      padding: 10px 6px;
+      border-radius: 12px;
+    }
+    .stat-item span { display: block; font-size: 12px; color: var(--muted); }
+    .stat-item strong { font-size: 18px; color: #f8fafc; }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    button.action-btn {
+      padding: 14px;
+      border-radius: 14px;
+      border: none;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      color: #fff;
+    }
+    button.action-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-start { background: var(--accent); }
+    .btn-stop { background: var(--danger); }
+    .btn-back { background: #475569; grid-column: span 2; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🏃 個人折返跑練習</h1>
+  <div class="student-badge" id="student-info">驗證學生身分中...</div>
+</header>
+
+<div class="container">
+  <div class="card" id="setup-card">
+    <div class="setup-grid">
+      <div>
+        <label for="target-dist">單程折返距離 (米)</label>
+        <input type="number" id="target-dist" value="15" min="3" max="200" step="1" />
+        <div style="font-size:12px;color:#94a3b8;margin-top:4px;text-align:center;">
+          每來回一次 = <b id="roundtrip-preview" style="color:#2dd4bf;">30</b> 米
+        </div>
+      </div>
+      <div>
+        <label>練習時間 (Category)</label>
+        <div class="duration-tabs">
+          <button type="button" class="dur-btn active" data-min="3" onclick="selectDuration(3)">3 分鐘</button>
+          <button type="button" class="dur-btn" data-min="6" onclick="selectDuration(6)">6 分鐘</button>
+          <button type="button" class="dur-btn" data-min="9" onclick="selectDuration(9)">9 分鐘</button>
+        </div>
+        <div style="font-size:12px;color:#94a3b8;margin-top:6px;text-align:center;">
+          紀錄類別：<b id="cat-preview" style="color:#38bdf8;">3-run</b>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="camera-box">
+    <video id="webcam" autoplay playsinline muted></video>
+    <canvas id="overlay"></canvas>
+
+    <div class="hud-top">
+      <div class="hud-pill">
+        <span class="lbl">剩餘時間</span>
+        <span class="val time" id="hud-timer">03:00</span>
+      </div>
+      <div class="hud-pill" style="text-align:right;">
+        <span class="lbl">累計總距離</span>
+        <span class="val" id="hud-dist">0.0 m</span>
+      </div>
+    </div>
+
+    <div class="countdown-overlay hidden" id="countdown-box">3</div>
+    <div class="hud-banner" id="hud-status">⏳ 正在載入你嘅專屬 FaceID 與鏡頭...</div>
+  </div>
+
+  <div class="card">
+    <div class="stats-bar">
+      <div class="stat-item">
+        <span>完成來回</span>
+        <strong id="stat-laps">0 次</strong>
+      </div>
+      <div class="stat-item">
+        <span>上圈均速</span>
+        <strong id="stat-speed">-- m/s</strong>
+      </div>
+      <div class="stat-item">
+        <span>尾段估算</span>
+        <strong id="stat-est">+0.0 m</strong>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button type="button" class="action-btn btn-start" id="btn-manual-start" onclick="triggerCountdown()" disabled>👌 手動開始倒數</button>
+      <button type="button" class="action-btn btn-stop" id="btn-finish-now" onclick="finishRun(true)" disabled>⏹️ 提前結束並儲存</button>
+      <button type="button" class="action-btn btn-back" onclick="location.href='index.html'">🏠 返回主頁 (index.html)</button>
+    </div>
+  </div>
+</div>
+
+<!-- 載入 face-api.js 作精準三角度人臉比對 -->
+<script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+
+<script type="module">
+  import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+  // =========================================================
+  // 1. Supabase 設定（請填寫與 index.html 相同嘅專案參數）
+  // =========================================================
+  const SUPABASE_URL = window.SUPABASE_URL || localStorage.getItem("SUPABASE_URL") || "https://YOUR_PROJECT.supabase.co";
+  const SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || localStorage.getItem("SUPABASE_ANON_KEY") || "YOUR_SUPABASE_ANON_KEY";
+
+  // =========================================================
+  // 2. 入口檢查：必須經 index.html 進入，否則彈回 index.html
+  // =========================================================
+  function getLoggedInStudent() {
+    const params = new URLSearchParams(window.location.search);
+    const qId = params.get("student_id") || params.get("id");
+    const qName = params.get("name") || params.get("student_name");
+
+    // 支援常見 sessionStorage / localStorage 登入鍵值
+    let stored = null;
+    try {
+      stored = JSON.parse(
+        sessionStorage.getItem("currentStudent") ||
+        sessionStorage.getItem("loggedInStudent") ||
+        localStorage.getItem("currentStudent") ||
+        "null"
+      );
+    } catch (e) {}
+
+    const studentId = qId || (stored && (stored.student_id || stored.id)) || sessionStorage.getItem("student_id");
+    const studentName = qName || (stored && (stored.name || stored.student_name)) || sessionStorage.getItem("student_name") || "";
+    const className = (stored && (stored.class_name || stored.class)) || params.get("class_name") || "";
+    const classNo = (stored && (stored.class_no || stored.number)) || params.get("class_no") || "";
+
+    // 檢查 referrer 或登入憑證，確保經 index.html 打開
+    const fromIndex = document.referrer && document.referrer.indexOf("index.html") !== -1;
+    if (!studentId && !fromIndex) {
+      window.location.replace("index.html");
+      return null;
+    }
+    if (!studentId) {
+      window.location.replace("index.html");
+      return null;
+    }
+
+    return {
+      student_id: String(studentId),
+      student_name: studentName || String(studentId),
+      class_name: className,
+      class_no: classNo
+    };
+  }
+
+  const currentUser = getLoggedInStudent();
+  if (!currentUser) {
+    throw new Error("Redirecting to index.html");
+  }
+
+  document.getElementById("student-info").innerText =
+    `${currentUser.class_name ? currentUser.class_name + " " : ""}${currentUser.student_name} (${currentUser.student_id})`;
+
+  // =========================================================
+  // 3. 狀態變數
+  // =========================================================
+  let durationMinutes = 3; // 預設 3 分鐘
+  let state = "LOADING";   // LOADING -> READY_OK -> COUNTDOWN -> RUNNING -> FINISHED
+  let studentDescriptors = []; // 只存呢位學生嘅左、中、右 FaceID
+  let handLandmarker = null;
+  let modelsReady = false;
+
+  let runStartTime = 0;
+  let runEndTime = 0;
+  let lastPassTime = 0;
+  let lapCount = 0;
+  let confirmedDistance = 0;
+  let lastSpeedMps = 0;      // 上一個來回嘅速度 (m/s)
+  let timerInterval = null;
+  let okHoldFrames = 0;
+  let lastFaceCheckTime = 0;
+  const LAP_COOLDOWN_MS = 3500; // 經過鏡頭後 3.5 秒冷卻，防止原地重複計圈
+  const FACE_MATCH_THRESHOLD = 0.52;
+
+  // =========================================================
+  // 4. UI 互動與語音播報
+  // =========================================================
+  const distInput = document.getElementById("target-dist");
+  distInput.addEventListener("input", () => {
+    const d = Math.max(1, parseFloat(distInput.value) || 15);
+    document.getElementById("roundtrip-preview").innerText = (d * 2).toFixed(0);
+  });
+
+  window.selectDuration = function(mins) {
+    if (state === "RUNNING" || state === "COUNTDOWN") return;
+    durationMinutes = mins;
+    document.querySelectorAll(".dur-btn").forEach(btn => {
+      btn.classList.toggle("active", Number(btn.dataset.min) === mins);
+    });
+    document.getElementById("cat-preview").innerText = `${mins}-run`;
+    document.getElementById("hud-timer").innerText = `${String(mins).padStart(2, "0")}:00`;
+  };
+
+  function speak(text) {
+    if (!("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "zh-HK";
+      u.rate = 1.05;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+
+  function setStatus(msg, cls = "") {
+    const el = document.getElementById("hud-status");
+    el.innerText = msg;
+    el.className = "hud-banner" + (cls ? " " + cls : "");
+  }
+
+  // =========================================================
+  // 5. 只載入當前學生嘅左、中、右 FaceID（唔載入其他學生）
+  // =========================================================
+  async function loadOnlyCurrentStudentFaceID() {
+    const url = `${SUPABASE_URL}/rest/v1/students?student_id=eq.${encodeURIComponent(currentUser.student_id)}&select=student_id,name,face_encoding`;
+    const res = await fetch(url, {
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`
+      }
+    });
+    if (!res.ok) throw new Error("無法讀取學生 FaceID");
+    const rows = await res.json();
+    if (!rows || rows.length === 0 || !rows[0].face_encoding) {
+      throw new Error("找不到你嘅 FaceID 登記資料，請先於主頁登記人臉");
+    }
+
+    const enc = rows[0].face_encoding;
+    const descriptors = [];
+
+    // 支援 { front, left, right } 或 { center, left, right } 或陣列格式
+    const angles = ["front", "center", "left", "right"];
+    if (Array.isArray(enc)) {
+      if (typeof enc[0] === "number") {
+        descriptors.push(new Float32Array(enc));
+      } else {
+        enc.forEach(item => {
+          if (Array.isArray(item)) descriptors.push(new Float32Array(item));
+        });
+      }
+    } else if (typeof enc === "object") {
+      angles.forEach(k => {
+        if (Array.isArray(enc[k]) && enc[k].length === 128) {
+          descriptors.push(new Float32Array(enc[k]));
+        }
+      });
+    }
+
+    if (descriptors.length === 0) {
+      throw new Error("學生 FaceID 特徵格式不正確");
+    }
+    studentDescriptors = descriptors;
+  }
+
+  function euclideanDistance(d1, d2) {
+    let sum = 0;
+    for (let i = 0; i < d1.length; i++) {
+      const diff = d1[i] - d2[i];
+      sum += diff * diff;
+    }
+    return Math.sqrt(sum);
+  }
+
+  function isMatchCurrentStudent(liveDescriptor) {
+    for (let i = 0; i < studentDescriptors.length; i++) {
+      if (euclideanDistance(liveDescriptor, studentDescriptors[i]) <= FACE_MATCH_THRESHOLD) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // =========================================================
+  // 6. 載入精簡視覺模型（HandLandmarker + TinyFaceDetector/FaceRecognition）
+  // =========================================================
+  async function initCameraAndModels() {
+    try {
+      const video = document.getElementById("webcam");
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false
+      });
+      video.srcObject = stream;
+      await video.play();
+
+      // 並行載入：1) 該學生 FaceID  2) MediaPipe 手勢  3) face-api 輕量模型
+      const MODEL_URL = "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@0.22.2/weights";
+      const visionPromise = FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      ).then(vision => HandLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+          delegate: "GPU"
+        },
+        runningMode: "VIDEO",
+        numHands: 2
+      }));
+
+      await Promise.all([
+        loadOnlyCurrentStudentFaceID(),
+        visionPromise.then(hl => { handLandmarker = hl; }),
+        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+        faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
+        faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+      ]);
+
+      modelsReady = true;
+      state = "READY_OK";
+      document.getElementById("btn-manual-start").disabled = false;
+      setStatus(`👌 已載入 ${currentUser.student_name} 嘅 FaceID (${studentDescriptors.length}角度)，請做出「OK」手勢開始！`);
+      speak("準備好啦，請對住鏡頭做出 OK 手勢開始");
+      requestAnimationFrame(visionLoop);
+    } catch (err) {
+      console.error(err);
+      setStatus("❌ " + (err.message || "初始化失敗"), "warn");
+    }
+  }
+
+  // =========================================================
+  // 7. OK 手勢判定
+  // =========================================================
+  function isOkGesture(landmarks) {
+    if (!landmarks || landmarks.length < 21) return false;
+    const wrist = landmarks[0];
+    const thumbTip = landmarks[4];
+    const indexTip = landmarks[8];
+    const middleTip = landmarks[12], middlePip = landmarks[10];
+    const ringTip = landmarks[16], ringPip = landmarks[14];
+    const pinkyTip = landmarks[20], pinkyPip = landmarks[18];
+
+    const pinchDist = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y);
+    const palmSize = Math.hypot(wrist.x - middlePip.x, wrist.y - middlePip.y) || 0.1;
+
+    const pinchOk = (pinchDist / palmSize) < 0.35;
+    const otherFingersUp =
+      middleTip.y < middlePip.y &&
+      ringTip.y < ringPip.y &&
+      pinkyTip.y < pinkyPip.y;
+
+    return pinchOk && otherFingersUp;
+  }
+
+  // =========================================================
+  // 8. 倒數「3, 2, 1, GO!」與計時器
+  // =========================================================
+  window.triggerCountdown = function() {
+    if (state !== "READY_OK") return;
+    state = "COUNTDOWN";
+    distInput.disabled = true;
+    document.getElementById("btn-manual-start").disabled = true;
+
+    const cdBox = document.getElementById("countdown-box");
+    cdBox.classList.remove("hidden");
+
+    const steps = ["3", "2", "1", "GO!"];
+    let idx = 0;
+    cdBox.innerText = steps[0];
+    speak("3");
+
+    const cdTimer = setInterval(() => {
+      idx++;
+      if (idx < steps.length) {
+        cdBox.innerText = steps[idx];
+        speak(steps[idx] === "GO!" ? "GO" : steps[idx]);
+      } else {
+        clearInterval(cdTimer);
+        cdBox.classList.add("hidden");
+        startRunningPhase();
+      }
+    }, 950);
+  };
+
+  function startRunningPhase() {
+    state = "RUNNING";
+    const now = Date.now();
+    runStartTime = now;
+    lastPassTime = now;
+    runEndTime = now + durationMinutes * 60 * 1000;
+    lapCount = 0;
+    confirmedDistance = 0;
+    lastSpeedMps = 0;
+
+    document.getElementById("btn-finish-now").disabled = false;
+    setStatus("🏃 計時開始！請跑去對面折返點再跑返嚟鏡頭前");
+
+    timerInterval = setInterval(() => {
+      const current = Date.now();
+      const remainMs = Math.max(0, runEndTime - current);
+      const totalSec = Math.ceil(remainMs / 1000);
+      const mm = String(Math.floor(totalSec / 60)).padStart(2, "0");
+      const ss = String(totalSec % 60).padStart(2, "0");
+      document.getElementById("hud-timer").innerText = `${mm}:${ss}`;
+
+      // 動態顯示尾段估算距離
+      const est = calcTailEstimatedDistance(current);
+      document.getElementById("stat-est").innerText = `+${est.toFixed(1)} m`;
+      document.getElementById("hud-dist").innerText = `${(confirmedDistance + est).toFixed(1)} m`;
+
+      if (remainMs <= 0) {
+        finishRun(false);
+      }
+    }, 200);
+  }
+
+  // 用前一次來回的速度估算最後剩餘時間內的距離
+  function calcTailEstimatedDistance(nowMs) {
+    if (lastSpeedMps <= 0) return 0;
+    const singleDist = Math.max(1, parseFloat(distInput.value) || 15);
+    const roundTripDist = singleDist * 2;
+    const elapsedSinceLastPassSec = Math.max(0, (nowMs - lastPassTime) / 1000);
+    // 估算距離最多不超過一個完整來回 (2 倍單程距離)
+    return Math.min(roundTripDist, lastSpeedMps * elapsedSinceLastPassSec);
+  }
+
+  // =========================================================
+  // 9. 視覺主迴圈：READY_OK 偵測 OK 手勢；RUNNING 偵測學生 FaceID
+  // =========================================================
+  async function visionLoop() {
+    if (state === "FINISHED") return;
+    const video = document.getElementById("webcam");
+    const canvas = document.getElementById("overlay");
+    const ctx = canvas.getContext("2d");
+
+    if (modelsReady && video.readyState >= 2) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 階段 A：等待 OK 手勢
+      if (state === "READY_OK" && handLandmarker) {
+        const res = handLandmarker.detectForVideo(video, performance.now());
+        let foundOk = false;
+        if (res.landmarks) {
+          for (const lm of res.landmarks) {
+            if (isOkGesture(lm)) {
+              foundOk = true;
+              break;
+            }
+          }
+        }
+        if (foundOk) {
+          okHoldFrames++;
+          setStatus(`👌 偵測到 OK 手勢 (${okHoldFrames}/8)...`);
+          if (okHoldFrames >= 8) {
+            triggerCountdown();
+          }
+        } else {
+          okHoldFrames = 0;
+        }
+      }
+
+      // 階段 B：跑步計時中，只用該學生 FaceID 辨識每次來回通過鏡頭
+      if (state === "RUNNING") {
+        const now = Date.now();
+        if (now - lastFaceCheckTime >= 220) {
+          lastFaceCheckTime = now;
+          const det = await faceapi
+            .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 }))
+            .withFaceLandmarks(true)
+            .withFaceDescriptor();
+
+          if (det && det.descriptor) {
+            const box = det.detection.box;
+            const matched = isMatchCurrentStudent(det.descriptor);
+
+            ctx.strokeStyle = matched ? "#4ade80" : "#facc15";
+            ctx.lineWidth = 4;
+            ctx.strokeRect(box.x, box.y, box.width, box.height);
+
+            if (matched && (now - lastPassTime >= LAP_COOLDOWN_MS)) {
+              const lapDurationSec = (now - lastPassTime) / 1000;
+              const singleDist = Math.max(1, parseFloat(distInput.value) || 15);
+              const roundTripDist = singleDist * 2; // 每次再見鏡頭 = 跑咗兩倍距離
+
+              lapCount++;
+              confirmedDistance += roundTripDist;
+              lastSpeedMps = roundTripDist / lapDurationSec;
+              lastPassTime = now;
+
+              document.getElementById("stat-laps").innerText = `${lapCount} 次`;
+              document.getElementById("stat-speed").innerText = `${lastSpeedMps.toFixed(2)} m/s`;
+              document.getElementById("stat-est").innerText = `+0.0 m`;
+              document.getElementById("hud-dist").innerText = `${confirmedDistance.toFixed(1)} m`;
+
+              setStatus(`✅ 識別到 ${currentUser.student_name}！第 ${lapCount} 個來回，累計 ${confirmedDistance} 米`);
+              speak(`第 ${lapCount} 圈，${confirmedDistance} 米`);
+            }
+          }
+        }
+      }
+    }
+    requestAnimationFrame(visionLoop);
+  }
+
+  // =========================================================
+  // 10. 結束計時並儲存到 Supabase fitness_records
+  // =========================================================
+  window.finishRun = async function(manualStop) {
+    if (state === "FINISHED") return;
+    state = "FINISHED";
+    clearInterval(timerInterval);
+    document.getElementById("btn-finish-now").disabled = true;
+
+    const endTimestamp = manualStop ? Date.now() : runEndTime;
+    const tailEst = calcTailEstimatedDistance(endTimestamp);
+    const totalDistance = Number((confirmedDistance + tailEst).toFixed(1));
+    const category = `${durationMinutes}-run`;
+
+    document.getElementById("stat-est").innerText = `+${tailEst.toFixed(1)} m`;
+    document.getElementById("hud-dist").innerText = `${totalDistance.toFixed(1)} m`;
+    setStatus(`⏳ 時間到！總距離 ${totalDistance} 米，正在儲存至 fitness_records...`);
+    speak(`時間到，總距離 ${totalDistance} 米，正在儲存成績`);
+
+    // 與 exam_records 結構一致（不含 final_score）
+    const payload = {
+      student_id: currentUser.student_id,
+      student_name: currentUser.student_name,
+      class_name: currentUser.class_name || null,
+      class_no: currentUser.class_no || null,
+      category: category,
+      score_value: totalDistance,
+      unit: "m",
+      recorded_at: new Date().toISOString()
+    };
+
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/fitness_records`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          Prefer: "return=representation"
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(errText || "Supabase 寫入失敗");
+      }
+
+      setStatus(`🎉 已成功儲存！類別 ${category}，總距離 ${totalDistance} 米`, "done");
+      speak("成績已經儲存好啦，做得好好！");
+    } catch (err) {
+      console.error("Save error:", err);
+      setStatus(`⚠️ 儲存失敗（總距離 ${totalDistance} 米）：${err.message}`, "warn");
+    }
+  };
+
+  initCameraAndModels();
+</script>
+</body>
+</html>
