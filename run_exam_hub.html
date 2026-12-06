@@ -509,7 +509,7 @@
         }, 1000);
     }
 
-    function handleRaceTrigger(studentId, cpId, timestamp) {
+    /*function handleRaceTrigger(studentId, cpId, timestamp) {
         if (!isRaceStarted) return;
 
         const totalCps = parseInt(document.getElementById('cp-count-select').value);
@@ -566,6 +566,77 @@
                 }
             } else if (runner.lastCpId === null) {
                 logBox.innerHTML = `<div class="log-item"><span>學生 <b>${studentName} (${studentId})</b> 通過 <b>檢查點 ${cpId}</b></span><span style="color:#666;">${timeStr}</span></div>` + logBox.innerHTML;
+                speak(`${studentName} 通過檢查點 ${cpId}`);
+            }
+
+            runner.lastCpId = cpId;
+            runner.lastTriggerTime = timestamp;
+            runner.expectedCp = (cpId % totalCps) + 1;
+        } else {
+            logBox.innerHTML = `<div class="log-item" style="color: #d32f2f;"><span>⚠️ 順序提示：${studentName} 應過 CP${runner.expectedCp}，卻收到 CP${cpId}</span><span style="color:#666;">${timeStr}</span></div>` + logBox.innerHTML;
+        }
+    }*/
+
+    function handleRaceTrigger(studentId, cpId, timestamp) {
+        if (!isRaceStarted) return;
+
+        const totalCps = parseInt(document.getElementById('cp-count-select').value);
+        const logBox = document.getElementById('live-log');
+        const timeStr = new Date(timestamp).toLocaleTimeString('zh-HK');
+        const stuInfo = studentMap[studentId] || {};
+        const studentName = stuInfo.name || studentId;
+
+        if (logBox.innerHTML.includes('準備就緒')) logBox.innerHTML = '';
+
+        // 首次被任何一個 Camera 偵測到，即以該站作為起點
+        if (!liveRaceData[studentId]) {
+            liveRaceData[studentId] = {
+                startCpId: cpId,
+                expectedCp: cpId,
+                lastCpId: null,
+                lastTriggerTime: null,
+                raceStartTime: timestamp,
+                lapStartTime: null,
+                completedLaps: 0,
+                trackPoints: 0,
+                distanceMeters: 0,
+                totalDuration: 0
+            };
+        }
+
+        const runner = liveRaceData[studentId];
+
+        if (cpId === runner.expectedCp) {
+            runner.trackPoints++;
+
+            // 非起跑第一下：累加由上一站到本站的距離與計算段速
+            if (runner.lastCpId !== null && runner.lastTriggerTime !== null) {
+                const segMeters = getSegmentMetersBetween(runner.lastCpId, cpId, totalCps);
+                const segSeconds = Math.max((timestamp - runner.lastTriggerTime) / 1000, 0.1);
+                runner.distanceMeters = parseFloat((runner.distanceMeters + segMeters).toFixed(2));
+                runner.totalDuration = parseFloat(((timestamp - runner.raceStartTime) / 1000).toFixed(2));
+
+                const speedMps = segMeters / segSeconds;
+                const remainingSec = Math.max(secondsLeft, 0);
+                const estTotal = parseFloat((runner.distanceMeters + speedMps * remainingSec).toFixed(1));
+
+                logBox.innerHTML = `<div class="log-item"><span>🏃 <b>${studentName} (${studentId})</b> 過 CP${cpId}（+${segMeters}米，累計 ${runner.distanceMeters}米，速度 ${speedMps.toFixed(2)}m/s，預估完賽 ${estTotal}米）</span><span style="color:#666;">${timeStr}</span></div>` + logBox.innerHTML;
+            }
+
+            // 經過自己的起點站（起跑 或 完成完整一圈）
+            if (cpId === runner.startCpId) {
+                if (runner.lapStartTime === null) {
+                    runner.lapStartTime = timestamp;
+                    logBox.innerHTML = `<div class="log-item"><span>🚀 學生 <b>${studentName} (${studentId})</b> 由 <b>CP${cpId}</b> 起跑！</span><span style="color:#666;">${timeStr}</span></div>` + logBox.innerHTML;
+                    speak(`${studentName} 起跑`);
+                } else {
+                    const lapDuration = parseFloat(((timestamp - runner.lapStartTime) / 1000).toFixed(2));
+                    runner.completedLaps++;
+                    logBox.innerHTML = `<div class="log-item" style="background: #e8f5e9;"><span>🏆 <b>${studentName} (${studentId})</b> 完成第 <b>${runner.completedLaps}</b> 圈（累計 ${runner.distanceMeters} 米，圈速 ${lapDuration} 秒）</span><span style="color:#666;">${timeStr}</span></div>` + logBox.innerHTML;
+                    speak(`${studentName} 完成第 ${runner.completedLaps} 圈`);
+                    runner.lapStartTime = timestamp;
+                }
+            } else {
                 speak(`${studentName} 通過檢查點 ${cpId}`);
             }
 
