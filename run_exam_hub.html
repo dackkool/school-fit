@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>全班智慧跑圈統籌主機 | Run Exam Hub</title>
+    <!-- Supabase JS 庫 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <style>
+        * { box-sizing: border-box; font-family: 'Comic Sans MS', cursive, 'Microsoft JhengHei', sans-serif; }
+        body { margin: 0; padding: 15px; background-color: #e3f2fd; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        #main-card { width: 100%; max-width: 1020px; background-color: white; border-radius: 20px; box-shadow: 0 8px 24px rgba(0,0,0,0.15); padding: 20px; }
+        h1 { color: #1565c0; font-size: 1.5rem; margin: 0 0 5px 0; text-align: center; }
+        .subtitle { font-size: 0.8rem; color: #666; margin-bottom: 15px; text-align: center; }
+
+        .tab-header { display: flex; border-bottom: 2px solid #eee; margin-bottom: 15px; }
+        .tab-btn { flex: 1; padding: 10px; background: none; border: none; font-size: 0.95rem; font-weight: bold; color: #888; cursor: pointer; transition: 0.2s; }
+        .tab-btn.active { color: #1565c0; border-bottom: 3.5px solid #1565c0; }
+        .tab-content { display: none; flex-direction: column; }
+        .tab-content.active { display: flex; }
+
+        .status-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 15px; }
+        .status-card { background: #f5f5f5; border: 2px solid #ddd; border-radius: 12px; padding: 10px; text-align: center; }
+        .status-card.online { background: #e8f5e9; border-color: #4caf50; color: #2e7d32; }
+        .status-title { font-size: 0.75rem; font-weight: bold; }
+        .status-indicator { font-size: 0.9rem; margin-top: 4px; font-weight: bold; }
+
+        .distance-panel { background: #f0f7ff; border: 1.5px solid #90caf9; border-radius: 12px; padding: 12px; margin-top: 10px; }
+        .distance-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin-top: 8px; }
+        .distance-item { background: white; border: 1px solid #bbdefb; border-radius: 8px; padding: 8px; }
+        .distance-item label { display: block; font-size: 0.78rem; font-weight: bold; color: #1565c0; margin-bottom: 4px; }
+        .distance-item input { width: 100%; padding: 6px 8px; border: 1px solid #90caf9; border-radius: 6px; font-size: 0.9rem; }
+
+        .qr-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-top: 12px; max-height: 360px; overflow-y: auto; padding: 5px; }
+        .qr-box { background: #fafafa; border: 1.5px dashed #1565c0; border-radius: 12px; padding: 10px; text-align: center; }
+        .qr-box img { width: 120px; height: 120px; margin: 5px auto; display: block; }
+
+        #live-log { background: #fafafa; border: 1px solid #ddd; border-radius: 10px; height: 220px; overflow-y: auto; padding: 10px; font-size: 0.9rem; margin-bottom: 10px; }
+        .log-item { padding: 6px 10px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; gap: 10px; }
+
+        .history-container { background: #fafafa; border: 1px solid #ddd; border-radius: 12px; padding: 15px; max-height: 400px; overflow-y: auto; }
+        table.history-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.85rem; }
+        table.history-table th, table.history-table td { border: 1px solid #ddd; padding: 7px; text-align: center; }
+        table.history-table th { background-color: #f5f5f5; color: #333; }
+
+        .input-group { margin-bottom: 10px; }
+        .input-group label { font-size: 0.85rem; color: #444; font-weight: bold; display: block; margin-bottom: 4px; }
+        .input-group select { width: 100%; padding: 8px 10px; font-size: 0.95rem; border-radius: 8px; border: 1.5px solid #ccc; }
+
+        button.btn-primary { width: 100%; padding: 10px; font-size: 1rem; border: none; border-radius: 20px; cursor: pointer; font-weight: bold; color: white; background-color: #1565c0; margin-top: 5px; }
+        button.btn-primary:hover { opacity: 0.9; }
+
+        .control-panel { background: #e3f2fd; border: 1.5px solid #90caf9; border-radius: 12px; padding: 12px; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    </style>
+</head>
+<body>
+
+<div id="main-card">
+    <h1>全班智慧跑圈統籌主機 (Run Exam Hub)</h1>
+    <div class="subtitle">
+        操作者：<span id="session-user-badge" style="font-weight:bold;color:#1565c0;">驗證中...</span>
+        <span id="session-badge" style="color: #d32f2f; font-weight: bold; margin-left: 8px;"></span>
+        <span id="score-table-badge" style="color: #2e7d32; font-weight: bold; margin-left: 8px;"></span>
+    </div>
+
+    <div class="status-grid" id="status-grid-container"></div>
+
+    <!-- 1. QR Tag / 2. 開始頁 Tag / 3. 成績 Tag -->
+    <div class="tab-header">
+        <button class="tab-btn active" onclick="switchTab('qr')">📱 分機 QR 與距離</button>
+        <button class="tab-btn" onclick="switchTab('monitor')">⚡ 開始比賽與監控</button>
+        <button class="tab-btn" onclick="switchTab('ranking')">🏆 成績與匯出</button>
+    </div>
+
+    <!-- TAB 1 (第一版): 生成分機 QR Code + Camera 間距設定 -->
+    <div id="tab-qr" class="tab-content active">
+        <div class="input-group">
+            <label>選擇總分站數量 (2 至 8 個 Checkpoints)：</label>
+            <select id="cp-count-select" onchange="onCheckpointCountChange()">
+                <option value="2">2 個檢查點 (CP1, CP2)</option>
+                <option value="3">3 個檢查點 (CP1, CP2, CP3)</option>
+                <option value="4" selected>4 個檢查點 (CP1 ~ CP4)</option>
+                <option value="5">5 個檢查點 (CP1 ~ CP5)</option>
+                <option value="6">6 個檢查點 (CP1 ~ CP6)</option>
+                <option value="7">7 個檢查點 (CP1 ~ CP7)</option>
+                <option value="8">8 個檢查點 (CP1 ~ CP8)</option>
+            </select>
+        </div>
+
+        <div class="distance-panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong style="color:#1565c0;font-size:0.9rem;">📏 設定各 Camera（檢查點）之間距離（米）：</strong>
+                <span id="total-lap-meters-badge" style="font-size:0.85rem;font-weight:bold;color:#2e7d32;">每圈總長：80 米</span>
+            </div>
+            <div class="distance-grid" id="distance-inputs-container"></div>
+        </div>
+
+        <div class="qr-grid" id="qr-container"></div>
+    </div>
+
+    <!-- TAB 2 (第二個 Tag): 開始頁 / 獨立賽事實況監控 -->
+    <div id="tab-monitor" class="tab-content" style="display: none;">
+        <div class="control-panel">
+            <div style="flex: 1;">
+                <label style="font-size: 0.75rem; font-weight: bold; color: #1565c0; display: block; margin-bottom: 2px;">選擇限時模式：</label>
+                <select id="race-mode-select" style="padding: 6px; border-radius: 6px; border: 1px solid #90caf9; font-weight: bold; width: 100%;">
+                    <option value="1">1 分鐘限時跑</option>
+                    <option value="6">6 分鐘限時跑</option>
+                    <option value="9">9 分鐘限時跑</option>
+                </select>
+            </div>
+            <div style="flex: 1; text-align: center;">
+                <div id="race-timer-display" style="font-size: 1.4rem; font-weight: bold; color: #d32f2f;">準備就緒</div>
+            </div>
+            <div style="flex: 1; display: flex; gap: 5px;">
+                <button class="btn-primary" id="start-race-btn" onclick="startTimedRace()" style="background-color: #2e7d32; margin: 0; padding: 8px;">▶️ 開始比賽</button>
+                <button class="btn-primary" onclick="resetCurrentRace()" style="background-color: #d32f2f; margin: 0; padding: 8px;">🔄 重置</button>
+            </div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+            <strong>📡 賽事進行中（自動計算段速、累計距離與預估完賽距離）：</strong>
+        </div>
+        <div id="live-log">
+            <div style="text-align: center; color: #888; padding: 20px;">比賽準備就緒，確保分機連線後點擊「開始比賽」...</div>
+        </div>
+    </div>
+
+    <!-- TAB 3 (第三個 Tag): 成績 & 匯出 -->
+    <div id="tab-ranking" class="tab-content" style="display: none;">
+        <div style="display: flex; gap: 10px; margin-bottom: 10px; flex-wrap: wrap;">
+            <button class="btn-primary" onclick="renderCurrentRaceRanking()" style="flex: 1; min-width: 150px; background-color: #2e7d32; margin: 0;">🏁 結算成績表</button>
+            <button class="btn-primary" id="upload-exam-records-btn" onclick="uploadResultsToExamRecords()" style="flex: 1; min-width: 160px; background-color: #1565c0; margin: 0;">☁️ 存入 exam_records</button>
+            <button class="btn-primary" onclick="exportToCSV()" style="flex: 1; min-width: 150px; background-color: #ff9800; margin: 0;">📥 下載 .CSV 成績單</button>
+        </div>
+        <div class="history-container">
+            <div id="ranking-summary" style="margin-bottom: 10px; font-size: 0.9rem; color: #333; font-weight: bold;">
+                請點擊「結算成績表」或等待限時結束。
+            </div>
+            <table class="history-table">
+                <thead>
+                    <tr>
+                        <th>名次</th>
+                        <th>學號</th>
+                        <th>姓名</th>
+                        <th>完成圈數</th>
+                        <th>已跑距離(米)</th>
+                        <th>預估到時距離(米)</th>
+                        <th>score_value(米)</th>
+                        <th>final_score</th>
+                        <th>總花費時間</th>
+                    </tr>
+                </thead>
+                <tbody id="ranking-tbody">
+                    <tr><td colspan="9" style="color: #888; padding: 20px;">賽事進行中，尚未進行結算</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    const SUPABASE_URL = 'url';
+    const SUPABASE_ANON_KEY = 'anon key';
+    const supabaseClient = (SUPABASE_URL.startsWith('http'))
+        ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+        : null;
+
+    let activeOperatorId = null;
+    let supabaseChannel = null;
+    let trackpointHeartbeats = {};
+    let studentMap = {}; // { [student_id]: { name, gender, grade, class_name } }
+    let scoreTableRows = [];
+
+    // 預設各段距離（索引 i 代表 CP(i+1) -> CP(i+2) 或最後一段 CP(N) -> CP1）
+    // 4 個 camera 時預設：CP1->CP2: 25m, CP2->CP3: 15m, CP3->CP4: 25m, CP4->CP1: 15m
+    let segmentDistances = [25, 15, 25, 15];
+
+    const raceSessionId = 'race_' + Math.random().toString(36).substring(2, 9);
+
+    let liveRaceData = {};
+    let calculatedRankings = [];
+
+    let raceInterval = null;
+    let totalRaceSeconds = 60;
+    let secondsLeft = 0;
+    let isRaceStarted = false;
+
+    window.addEventListener('DOMContentLoaded', async () => {
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlUserId = urlParams.get('user_id');
+        const sessionUserId = sessionStorage.getItem('current_user_id');
+
+        if (!sessionUserId || (urlUserId && urlUserId !== sessionUserId)) {
+            alert('⚠️ 偵測到身分不符或未登入，請先重新登入！');
+            window.location.href = 'index.html';
+            return;
+        }
+
+        activeOperatorId = sessionUserId;
+        document.getElementById('session-user-badge').innerText = activeOperatorId;
+        document.getElementById('session-badge').innerText = `[ Run_exam 房號: ${raceSessionId} ]`;
+
+        renderDistanceInputs();
+        updateStatusGrid();
+        generateQRCodes();
+        initHubRealtime();
+        setInterval(checkTrackpointHealth, 2000);
+
+        await Promise.all([loadStudentsFromSupabase(), loadScoreTableCsv()]);
+    });
+
+    function normalizeGender(g) {
+        const v = String(g ?? '').trim().toUpperCase();
+        if (['M', 'MALE', '男', '1'].includes(v)) return 'M';
+        if (['F', 'FEMALE', '女', '2'].includes(v)) return 'F';
+        return v;
+    }
+
+    function normalizeGrade(gr) {
+        const raw = String(gr ?? '').trim();
+        if (!raw) return '';
+        const match = raw.match(/\d+/);
+        return match ? String(Number(match[0])) : raw.toUpperCase();
+    }
+
+    function parseCsvLine(line) {
+        const out = [];
+        let cur = '';
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+            const ch = line[i];
+            if (ch === '"') {
+                inQuotes = !inQuotes;
+            } else if (ch === ',' && !inQuotes) {
+                out.push(cur.trim());
+                cur = '';
+            } else {
+                cur += ch;
+            }
+        }
+        out.push(cur.trim());
+        return out;
+    }
+
+    async function loadScoreTableCsv() {
+        const badge = document.getElementById('score-table-badge');
+        try {
+            const res = await fetch('./score/score_table.csv', { cache: 'no-store' });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const text = await res.text();
+            const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            if (lines.length < 2) return;
+
+            const headers = parseCsvLine(lines[0]).map(h => h.replace(/^\uFEFF/, '').trim().toLowerCase());
+            const idxGender = headers.indexOf('gender');
+            const idxGrade = headers.indexOf('grade');
+            const idxCategory = headers.indexOf('category');
+            const idxLower = headers.indexOf('lower_limit');
+            const idxUpper = headers.findIndex(h => ['upper_limit', 'higher_value', 'upper'].includes(h));
+            const idxScore = headers.indexOf('score');
+
+            scoreTableRows = lines.slice(1).map(line => {
+                const cols = parseCsvLine(line);
+                return {
+                    gender: idxGender >= 0 ? normalizeGender(cols[idxGender]) : '',
+                    grade: idxGrade >= 0 ? normalizeGrade(cols[idxGrade]) : '',
+                    category: idxCategory >= 0 ? String(cols[idxCategory] || '').trim().toLowerCase() : '',
+                    lower_limit: Number(cols[idxLower]),
+                    upper_limit: Number(cols[idxUpper]),
+                    score: Number(cols[idxScore])
+                };
+            }).filter(r =>
+                !Number.isNaN(r.lower_limit) &&
+                !Number.isNaN(r.upper_limit) &&
+                !Number.isNaN(r.score)
+            );
+
+            badge.innerText = `· 分數表已載入 (${scoreTableRows.length} 筆)`;
+        } catch (err) {
+            console.error('載入 ./score/score_table.csv 失敗:', err);
+            badge.innerText = '· ⚠️ 分數表未載入';
+        }
+    }
+
+    // 規則：lower_limit <= score_value < upper_limit (higher_value)
+    function calculateFinalScore(scoreValue, student) {
+        const val = Number(scoreValue);
+        if (Number.isNaN(val) || !scoreTableRows.length) return null;
+
+        const stuGender = normalizeGender(student?.gender);
+        const stuGrade = normalizeGrade(student?.grade || student?.class_name);
+
+        const runRows = scoreTableRows.filter(r => !r.category || r.category === 'run');
+        const pool = runRows.length > 0 ? runRows : scoreTableRows;
+
+        const matched = pool.find(row => {
+            const genderMatch = !row.gender || !stuGender || row.gender === stuGender;
+            const gradeMatch = !row.grade || !stuGrade || row.grade === stuGrade;
+            return genderMatch && gradeMatch && val >= row.lower_limit && val < row.upper_limit;
+        });
+
+        return matched ? matched.score : null;
+    }
+
+    async function loadStudentsFromSupabase() {
+        if (!supabaseClient) return;
+        try {
+            let { data, error } = await supabaseClient
+                .from('students_db')
+                .select('student_id, name, gender, grade, class_name');
+
+            if (error) {
+                const fallback = await supabaseClient
+                    .from('students_db')
+                    .select('student_id, name');
+                data = fallback.data;
+            }
+
+            if (data) {
+                data.forEach(s => {
+                    studentMap[s.student_id] = {
+                        name: s.name || s.student_id,
+                        gender: s.gender || '',
+                        grade: s.grade || '',
+                        class_name: s.class_name || ''
+                    };
+                });
+            }
+        } catch (e) {
+            console.error('學生資料載入失敗:', e);
+        }
+    }
+
+    function getDefaultSegmentDistance(index, totalCps) {
+        if (totalCps === 4) {
+            const preset4 = [25, 15, 25, 15];
+            return preset4[index] ?? 20;
+        }
+        return 20;
+    }
+
+    function onCheckpointCountChange() {
+        const count = parseInt(document.getElementById('cp-count-select').value);
+        const nextDistances = [];
+        for (let i = 0; i < count; i++) {
+            const existing = segmentDistances[i];
+            nextDistances.push(
+                typeof existing === 'number' && !Number.isNaN(existing) && existing > 0
+                    ? existing
+                    : getDefaultSegmentDistance(i, count)
+            );
+        }
+        segmentDistances = nextDistances;
+        renderDistanceInputs();
+        generateQRCodes();
+        updateStatusGrid();
+    }
+
+    function renderDistanceInputs() {
+        const count = parseInt(document.getElementById('cp-count-select').value);
+        const container = document.getElementById('distance-inputs-container');
+        container.innerHTML = '';
+
+        for (let i = 0; i < count; i++) {
+            const fromCp = i + 1;
+            const toCp = (i + 1) % count + 1;
+            const val = segmentDistances[i] ?? getDefaultSegmentDistance(i, count);
+            segmentDistances[i] = val;
+
+            const div = document.createElement('div');
+            div.className = 'distance-item';
+            div.innerHTML = `
+                <label>CP${fromCp} ➔ CP${toCp} 距離（米）：</label>
+                <input type="number" min="1" step="0.5" value="${val}" onchange="updateSegmentDistance(${i}, this.value)">
+            `;
+            container.appendChild(div);
+        }
+        updateTotalLapMetersBadge();
+    }
+
+    function updateSegmentDistance(index, value) {
+        const num = parseFloat(value);
+        segmentDistances[index] = (!Number.isNaN(num) && num > 0) ? num : 0;
+        updateTotalLapMetersBadge();
+    }
+
+    function getLapTotalMeters() {
+        const count = parseInt(document.getElementById('cp-count-select').value);
+        let sum = 0;
+        for (let i = 0; i < count; i++) {
+            sum += Number(segmentDistances[i] || 0);
+        }
+        return sum;
+    }
+
+    function updateTotalLapMetersBadge() {
+        const total = getLapTotalMeters();
+        document.getElementById('total-lap-meters-badge').innerText = `每圈總長：${total} 米`;
+    }
+
+    function getSegmentMetersBetween(fromCp, toCp, totalCps) {
+        if (toCp === ((fromCp % totalCps) + 1)) {
+            return Number(segmentDistances[fromCp - 1] || 0);
+        }
+        return 0;
+    }
+
+    function switchTab(tabName) {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => { c.classList.remove('active'); c.style.display = 'none'; });
+
+        const tabs = { 'qr': 0, 'monitor': 1, 'ranking': 2 };
+        document.querySelectorAll('.tab-btn')[tabs[tabName]].classList.add('active');
+        const target = document.getElementById(`tab-${tabName}`);
+        target.classList.add('active');
+        target.style.display = 'flex';
+
+        if (tabName === 'ranking') {
+            renderCurrentRaceRanking();
+        }
+    }
+
+    function initHubRealtime() {
+        if (!supabaseClient) return;
+        const channelName = `school_cone_room_${raceSessionId}`;
+
+        supabaseChannel = supabaseClient.channel(channelName, { config: { broadcast: { self: true } } });
+        supabaseChannel
+            .on('broadcast', { event: 'heartbeat' }, payload => {
+                const cpNum = parseInt(payload.payload.checkpoint_id);
+                if (!isNaN(cpNum)) {
+                    trackpointHeartbeats[cpNum] = Date.now();
+                }
+            })
+            .on('broadcast', { event: 'checkpoint_trigger' }, payload => {
+                const cpNum = parseInt(payload.payload.checkpoint_id);
+                handleRaceTrigger(payload.payload.student_id, cpNum, payload.payload.timestamp);
+            })
+            .subscribe();
+    }
+
+    function startTimedRace() {
+        if (isRaceStarted) return;
+
+        const totalCps = parseInt(document.getElementById('cp-count-select').value);
+        const offlineCps = [];
+        const now = Date.now();
+
+        for (let i = 1; i <= totalCps; i++) {
+            if (now - (trackpointHeartbeats[i] || 0) >= 6000) {
+                offlineCps.push(`CP${i}`);
+            }
+        }
+
+        if (offlineCps.length > 0) {
+            alert(`⚠️ 無法開始比賽！\n目前有 ${offlineCps.length} 個檢查點未連線：[ ${offlineCps.join(', ')} ]。\n請確保所有分機 (run_exam_cam) 均已掃描 QR Code 並成功連線！`);
+            speak("警告，有檢查點尚未連線，無法開始比賽");
+            return;
+        }
+
+        const minutes = parseInt(document.getElementById('race-mode-select').value);
+        totalRaceSeconds = minutes * 60;
+        secondsLeft = totalRaceSeconds;
+        isRaceStarted = true;
+
+        document.getElementById('race-mode-select').disabled = true;
+        document.getElementById('start-race-btn').disabled = true;
+        document.getElementById('start-race-btn').style.backgroundColor = '#ccc';
+
+        speak(`比賽開始，限時 ${minutes} 分鐘，請加油！`);
+        const logBox = document.getElementById('live-log');
+        logBox.innerHTML = `<div class="log-item" style="color: #2e7d32; font-weight: bold;"><span>🚀 ${minutes} 分鐘，比賽正式開始！（每圈 ${getLapTotalMeters()} 米）</span></div>` + logBox.innerHTML;
+
+        raceInterval = setInterval(() => {
+            secondsLeft--;
+            const m = Math.floor(secondsLeft / 60);
+            const s = secondsLeft % 60;
+            document.getElementById('race-timer-display').innerText = `${m}:${s < 10 ? '0' : ''}${s}`;
+
+            if (secondsLeft === 60) {
+                speak("最後一分鐘，堅持下去！");
+            }
+
+            if (secondsLeft <= 0) {
+                clearInterval(raceInterval);
+                isRaceStarted = false;
+                secondsLeft = 0;
+                document.getElementById('race-timer-display').innerText = "比賽結束";
+                speak("時間到！比賽結束，請停止跑步！");
+                logBox.innerHTML = `<div class="log-item" style="color: #d32f2f; font-weight: bold;"><span>🏁 時間到！比賽結束，正在結算距離與分數...</span></div>` + logBox.innerHTML;
+                renderCurrentRaceRanking();
+            }
+        }, 1000);
+    }
+
+    function handleRaceTrigger(studentId, cpId, timestamp) {
+        if (!isRaceStarted) return;
+
+        const totalCps = parseInt(document.getElementById('cp-count-select').value);
+        const logBox = document.getElementById('live-log');
+        const timeStr = new Date(timestamp).toLocaleTimeString('zh-HK');
+        const stuInfo = studentMap[studentId] || {};
+        const studentName = stuInfo.name || studentId;
+
+        if (logBox.innerHTML.includes('準備就緒')) logBox.innerHTML = '';
+
+        if (!liveRaceData[studentId]) {
+            liveRaceData[studentId] = {
+                expectedCp: 1,
+                lastCpId: null,
+                lastTriggerTime: null,
+                raceStartTime: timestamp,
+                lapStartTime: null,
+                completedLaps: 0,
+                trackPoints: 0,
+                distanceMeters: 0,
+                totalDuration: 0
+            };
+        }
+
+        const runner = liveRaceData[studentId];
+
+        if (cpId === runner.expectedCp) {
+            runner.trackPoints++;
+
+            // 計算由上一個檢查點走到目前檢查點的距離與速度
+            if (runner.lastCpId !== null && runner.lastTriggerTime !== null) {
+                const segMeters = getSegmentMetersBetween(runner.lastCpId, cpId, totalCps);
+                const segSeconds = Math.max((timestamp - runner.lastTriggerTime) / 1000, 0.1);
+                runner.distanceMeters = parseFloat((runner.distanceMeters + segMeters).toFixed(2));
+                runner.totalDuration = parseFloat(((timestamp - runner.raceStartTime) / 1000).toFixed(2));
+
+                const speedMps = segMeters / segSeconds;
+                const remainingSec = Math.max(secondsLeft, 0);
+                const estTotal = parseFloat((runner.distanceMeters + speedMps * remainingSec).toFixed(1));
+
+                logBox.innerHTML = `<div class="log-item"><span>🏃 <b>${studentName} (${studentId})</b> 過 CP${cpId}（+${segMeters}米，累計 ${runner.distanceMeters}米，速度 ${speedMps.toFixed(2)}m/s，預估完賽 ${estTotal}米）</span><span style="color:#666;">${timeStr}</span></div>` + logBox.innerHTML;
+            }
+
+            if (cpId === 1) {
+                if (runner.lapStartTime === null) {
+                    runner.lapStartTime = timestamp;
+                    logBox.innerHTML = `<div class="log-item"><span>🚀 學生 <b>${studentName} (${studentId})</b> 出發過起點 (CP1)！</span><span style="color:#666;">${timeStr}</span></div>` + logBox.innerHTML;
+                    speak(`${studentName} 起跑`);
+                } else {
+                    const lapDuration = parseFloat(((timestamp - runner.lapStartTime) / 1000).toFixed(2));
+                    runner.completedLaps++;
+                    logBox.innerHTML = `<div class="log-item" style="background: #e8f5e9;"><span>🏆 <b>${studentName} (${studentId})</b> 完成第 <b>${runner.completedLaps}</b> 圈（累計 ${runner.distanceMeters} 米，圈速 ${lapDuration} 秒）</span><span style="color:#666;">${timeStr}</span></div>` + logBox.innerHTML;
+                    speak(`${studentName} 完成第 ${runner.completedLaps} 圈`);
+                    runner.lapStartTime = timestamp;
+                }
+            } else if (runner.lastCpId === null) {
+                logBox.innerHTML = `<div class="log-item"><span>學生 <b>${studentName} (${studentId})</b> 通過 <b>檢查點 ${cpId}</b></span><span style="color:#666;">${timeStr}</span></div>` + logBox.innerHTML;
+                speak(`${studentName} 通過檢查點 ${cpId}`);
+            }
+
+            runner.lastCpId = cpId;
+            runner.lastTriggerTime = timestamp;
+            runner.expectedCp = (cpId % totalCps) + 1;
+        } else {
+            logBox.innerHTML = `<div class="log-item" style="color: #d32f2f;"><span>⚠️ 順序提示：${studentName} 應過 CP${runner.expectedCp}，卻收到 CP${cpId}</span><span style="color:#666;">${timeStr}</span></div>` + logBox.innerHTML;
+        }
+    }
+
+    function computeEstimatedDistance(data) {
+        const elapsedSec = data.totalDuration > 0 ? data.totalDuration : 0;
+        if (data.distanceMeters <= 0 || elapsedSec <= 0) {
+            return parseFloat((data.distanceMeters || 0).toFixed(1));
+        }
+        const avgSpeed = data.distanceMeters / elapsedSec;
+        const remSec = isRaceStarted ? Math.max(secondsLeft, 0) : 0;
+        return parseFloat((data.distanceMeters + avgSpeed * remSec).toFixed(1));
+    }
+
+    function renderCurrentRaceRanking() {
+        const tbody = document.getElementById('ranking-tbody');
+        const summary = document.getElementById('ranking-summary');
+
+        const activeStudentIds = Object.keys(liveRaceData).filter(id => liveRaceData[id].trackPoints > 0);
+
+        if (activeStudentIds.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="9" style="color: #888; padding: 20px;">賽事進行中或尚未開始，尚無有成績的參賽記錄</td></tr>`;
+            summary.innerHTML = `🏁 比賽結算：暫無有效成績記錄。`;
+            calculatedRankings = [];
+            return;
+        }
+
+        calculatedRankings = activeStudentIds.map(id => {
+            const data = liveRaceData[id];
+            const stu = studentMap[id] || {};
+            const name = stu.name || '未命名';
+            const distanceMeters = parseFloat((data.distanceMeters || 0).toFixed(2));
+            const estimatedMeters = computeEstimatedDistance(data);
+            // score_value 放跑到多少米（若已結束以實際 distanceMeters 為準，進行中則用預估/累計米數結算）
+            const scoreValue = isRaceStarted ? estimatedMeters : distanceMeters;
+            const finalScore = calculateFinalScore(scoreValue, stu);
+
+            return {
+                studentId: id,
+                name: name,
+                trackPoints: data.trackPoints,
+                completedLaps: data.completedLaps,
+                distanceMeters: distanceMeters,
+                estimatedMeters: estimatedMeters,
+                scoreValue: scoreValue,
+                finalScore: finalScore,
+                totalDuration: parseFloat((data.totalDuration || 0).toFixed(2))
+            };
+        }).sort((a, b) => {
+            if (b.scoreValue !== a.scoreValue) return b.scoreValue - a.scoreValue;
+            if (b.completedLaps !== a.completedLaps) return b.completedLaps - a.completedLaps;
+            return a.totalDuration - b.totalDuration;
+        });
+
+        tbody.innerHTML = '';
+        calculatedRankings.forEach((item, index) => {
+            const finalScoreDisplay = (item.finalScore !== null && item.finalScore !== undefined)
+                ? `<b style="color:#2e7d32;">${item.finalScore}</b>`
+                : `<span style="color:#999;">—</span>`;
+
+            tbody.innerHTML += `
+                <tr>
+                    <td><b>#${index + 1}</b></td>
+                    <td>${item.studentId}</td>
+                    <td>${item.name}</td>
+                    <td><span style="background: #e3f2fd; color: #1565c0; padding: 2px 8px; border-radius: 4px; font-weight: bold;">${item.completedLaps} 圈</span></td>
+                    <td><b>${item.distanceMeters}</b> 米</td>
+                    <td>${item.estimatedMeters} 米</td>
+                    <td><b>${item.scoreValue}</b> 米</td>
+                    <td>${finalScoreDisplay}</td>
+                    <td><b>${item.totalDuration}</b> 秒</td>
+                </tr>
+            `;
+        });
+
+        summary.innerHTML = `🏁 <b>成績結算：</b> 共 ${calculatedRankings.length} 名學生（score_value 以米計算，對照 score_table.csv 得出 final_score）。`;
+    }
+
+    async function uploadResultsToExamRecords() {
+        if (!supabaseClient) {
+            alert('⚠️ 尚未設定 Supabase，無法寫入 exam_records。');
+            return;
+        }
+        if (calculatedRankings.length === 0) {
+            renderCurrentRaceRanking();
+        }
+        if (calculatedRankings.length === 0) {
+            alert('尚無有效成績可存入 exam_records！');
+            return;
+        }
+
+        const btn = document.getElementById('upload-exam-records-btn');
+        btn.disabled = true;
+        btn.innerText = '⏳ 寫入中...';
+
+        const nowIso = new Date().toISOString();
+        const rowsToInsert = calculatedRankings.map(item => ({
+            student_id: item.studentId,
+            category: 'run',
+            score_value: Number(item.scoreValue),
+            final_score: item.finalScore !== null ? Number(item.finalScore) : null,
+            created_at: nowIso
+        }));
+
+        const { error } = await supabaseClient
+            .from('exam_records')
+            .insert(rowsToInsert);
+
+        btn.disabled = false;
+        btn.innerText = '☁️ 存入 exam_records';
+
+        if (error) {
+            console.error('寫入 exam_records 失敗:', error);
+            alert(`❌ 存入失敗：${error.message}`);
+            return;
+        }
+
+        alert(`✅ 已成功將 ${rowsToInsert.length} 筆跑圈成績存入 exam_records（含 score_value 與 final_score）！`);
+    }
+
+    function exportToCSV() {
+        if (calculatedRankings.length === 0) {
+            renderCurrentRaceRanking();
+        }
+        if (calculatedRankings.length === 0) {
+            alert('尚無有效比賽排名數據可匯出！');
+            return;
+        }
+
+        let csvContent = "\uFEFF";
+        csvContent += "名次,學生學號,學生姓名,完成圈數,已跑距離(米),預估到時距離(米),score_value(米),final_score,總花費時間(秒)\n";
+
+        calculatedRankings.forEach((item, index) => {
+            csvContent += `${index + 1},"${item.studentId}","${item.name}",${item.completedLaps},${item.distanceMeters},${item.estimatedMeters},${item.scoreValue},${item.finalScore ?? ''},${item.totalDuration}\n`;
+        });
+
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+
+        const today = new Date().toISOString().slice(0, 10);
+        link.setAttribute("href", url);
+        link.setAttribute("download", `Run_Exam_${raceSessionId}_${today}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }
+
+    function resetCurrentRace() {
+        if (confirm('確定要重置並開始一場全新的比賽嗎？過點與計時紀錄將被清空！')) {
+            clearInterval(raceInterval);
+            isRaceStarted = false;
+            secondsLeft = 0;
+            document.getElementById('race-timer-display').innerText = "準備就緒";
+            document.getElementById('race-mode-select').disabled = false;
+            document.getElementById('start-race-btn').disabled = false;
+            document.getElementById('start-race-btn').style.backgroundColor = '#2e7d32';
+
+            liveRaceData = {};
+            calculatedRankings = [];
+            document.getElementById('live-log').innerHTML = `<div style="text-align: center; color: #888; padding: 20px;">比賽已重置，設定時間並點擊「開始比賽」...</div>`;
+            renderCurrentRaceRanking();
+        }
+    }
+
+    function updateStatusGrid() {
+        const count = parseInt(document.getElementById('cp-count-select').value);
+        const grid = document.getElementById('status-grid-container');
+        grid.innerHTML = '';
+        grid.style.gridTemplateColumns = `repeat(${Math.min(count, 4)}, 1fr)`;
+
+        for (let i = 1; i <= count; i++) {
+            const card = document.createElement('div');
+            card.className = 'status-card';
+            card.id = `cp${i}-status`;
+            card.innerHTML = `<div class="status-title">${i === 1 ? '檢查點 1 (起終點)' : `檢查點 ${i}`}</div><div class="status-indicator">離線</div>`;
+            grid.appendChild(card);
+        }
+    }
+
+    function checkTrackpointHealth() {
+        const now = Date.now();
+        const maxCp = parseInt(document.getElementById('cp-count-select').value);
+        for (let i = 1; i <= maxCp; i++) {
+            const card = document.getElementById(`cp${i}-status`);
+            if (!card) continue;
+            const indicator = card.querySelector('.status-indicator');
+            if (now - (trackpointHeartbeats[i] || 0) < 6000) {
+                card.classList.add('online');
+                indicator.innerText = '🟢 連線中';
+            } else {
+                card.classList.remove('online');
+                indicator.innerText = '🔴 離線';
+            }
+        }
+    }
+
+    function generateQRCodes() {
+        const count = parseInt(document.getElementById('cp-count-select').value);
+        const container = document.getElementById('qr-container');
+        container.innerHTML = '';
+        const baseUrl = window.location.origin + window.location.pathname.replace('run_exam_hub.html', 'run_exam_cam.html');
+
+        for (let i = 1; i <= count; i++) {
+            const targetUrl = `${baseUrl}?role=cp${i}&session=${raceSessionId}`;
+            const box = document.createElement('div');
+            box.className = 'qr-box';
+            box.innerHTML = `
+                <p style="margin: 0; font-weight: bold; color: #1565c0; font-size: 0.8rem;">${i === 1 ? 'CP1 (起終點)' : `CP${i}`}</p>
+                <img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(targetUrl)}" alt="CP${i} QR">
+                <p style="margin: 0; font-size: 0.60rem; color: #666; word-break: break-all;">?role=cp${i}&session=...</p>
+            `;
+            container.appendChild(box);
+        }
+    }
+
+    const synth = window.speechSynthesis;
+    const speak = (text) => { const utter = new SpeechSynthesisUtterance(text); utter.lang = 'zh-HK'; synth.cancel(); synth.speak(utter); };
+</script>
+
+</body>
+</html>
