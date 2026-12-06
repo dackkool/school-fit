@@ -84,8 +84,8 @@
             return;
         }
 
-        sessionId = sessionParam;
-        role = roleParam || 'cp1';
+        role = urlParams.get('role') || 'cp1';
+        sessionId = urlParams.get('session') || 'default';
 
         document.getElementById('badge').innerText = `📡 分站相機：${role.toUpperCase()} (多角度識別已啟用)`;
 
