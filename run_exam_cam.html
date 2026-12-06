@@ -74,20 +74,31 @@
 
     window.addEventListener('DOMContentLoaded', async () => {
         const urlParams = new URLSearchParams(window.location.search);
-        role = urlParams.get('role') || 'cp1';
-        sessionId = urlParams.get('session') || 'default';
-
-        // 必須由 run_exam_hub 掃 QR 帶入有效的 session（亦可視需要同時要求 role）
-        if (!sessionId || !role)
-            alert('⚠️ 請先由統籌主機 (run_exam_hub) 掃描分機 QR Code 進入！');
+        const sessionParam = (urlParams.get('session') || '').trim();
+        const roleParam = (urlParams.get('role') || '').trim();
+    
+        if (!sessionParam) {
+            alert('⚠️ 缺少 session，將返回 index.html');
             window.location.replace('index.html');
             return;
         }
-
+    
+        sessionId = sessionParam;
+        role = roleParam || 'cp1';
         document.getElementById('badge').innerText = `📡 分站相機：${role.toUpperCase()} (多角度識別已啟用)`;
-
-        initTrackpointRealtime();
-        await loadModelsAndStudentFaceDB();
+    
+        try {
+            initTrackpointRealtime();
+        } catch (e) {
+            console.error('Realtime 初始化失敗:', e);
+        }
+    
+        try {
+            await loadModelsAndStudentFaceDB();
+        } catch (e) {
+            console.error('模型或人臉庫載入失敗:', e);
+        }
+    
         await initCameraDevices();
     });
 
