@@ -1,0 +1,1489 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>一分鐘仰臥起坐考試系統 | Face-API + exam_records</title>
+    <!-- MediaPipe Pose 與 Hands 庫 -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <!-- Face-api.js（唯讀比對 students_db.face_encoding.front） -->
+    <script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+    <!-- Supabase JS 庫 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <style>
+        * { box-sizing: border-box; font-family: 'Comic Sans MS', cursive, 'Microsoft JhengHei', sans-serif; }
+        body {
+            margin: 0;
+            padding: 8px;
+            background-color: #fce4ec;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        #app-container {
+            position: relative;
+            width: 100%;
+            max-width: 1120px;
+            background-color: white;
+            border-radius: 16px;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.15);
+            display: flex;
+            flex-direction: row;
+            height: 92vh;
+            max-height: 750px;
+            overflow: hidden;
+        }
+
+        /* 左側：視像鏡頭區 */
+        #video-pane {
+            position: relative;
+            background-color: #111;
+            width: 58%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: width 0.4s ease;
+        }
+
+        .input_video { display: none; }
+        .output_canvas {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        /* 狀態指示燈 */
+        #body-status-badge {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: bold;
+            color: white;
+            background-color: #f44336;
+            z-index: 20;
+        }
+
+        /* 準備倒數大字體畫面提示 */
+        #ready-countdown-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 5rem;
+            font-weight: bold;
+            color: #ffeb3b;
+            text-shadow: 0 4px 10px rgba(0,0,0,0.8);
+            z-index: 25;
+            display: none;
+            pointer-events: none;
+        }
+
+        /* 沉浸式 HUD（挑戰開始時計數與計時懸浮在鏡頭上） */
+        #immersive-hud {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            display: none;
+            gap: 10px;
+            z-index: 20;
+        }
+        .hud-card {
+            background: rgba(0, 0, 0, 0.7);
+            padding: 6px 14px;
+            border-radius: 12px;
+            text-align: center;
+            color: white;
+            backdrop-filter: blur(4px);
+        }
+        .hud-title { font-size: 0.65rem; color: #aaa; }
+        .hud-value { font-size: 1.5rem; font-weight: bold; }
+
+        /* 右側：功能操作面板 */
+        #ui-pane {
+            padding: 12px 16px;
+            display: flex;
+            flex-direction: column;
+            background-color: #fff;
+            width: 42%;
+            height: 100%;
+            overflow-y: auto;
+            transition: transform 0.4s ease, width 0.4s ease;
+        }
+
+        /* 狀態一：挑戰中 - 隱藏右側面板，左側鏡頭最大化滿版 */
+        #app-container.challenge-active #video-pane {
+            width: 100% !important;
+        }
+        #app-container.challenge-active #ui-pane {
+            position: absolute;
+            right: -100%;
+            width: 42%;
+            height: 100%;
+            pointer-events: none;
+        }
+        #app-container.challenge-active #immersive-hud {
+            display: flex !important;
+        }
+
+        /* 狀態二：歷史或人臉庫 Tab - 隱藏鏡頭，面板滿版 */
+        #app-container.full-ui #video-pane {
+            display: none !important;
+        }
+        #app-container.full-ui #ui-pane {
+            width: 100% !important;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        /* Tab 導航列 */
+        .tab-header {
+            display: flex;
+            border-bottom: 2px solid #eee;
+            margin-bottom: 8px;
+            flex-shrink: 0;
+            gap: 4px;
+        }
+        .tab-btn {
+            flex: 1;
+            padding: 8px 4px;
+            background: none;
+            border: none;
+            font-size: 0.9rem;
+            font-weight: bold;
+            color: #888;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .tab-btn.active {
+            color: #ec407a;
+            border-bottom: 3.5px solid #ec407a;
+        }
+
+        .tab-content { display: none; flex-direction: column; justify-content: space-between; flex: 1; }
+        .tab-content.active { display: flex; }
+
+        h1 { color: #ec407a; text-align: center; font-size: 1.25rem; margin: 0 0 2px 0; }
+        .subtitle { font-size: 0.72rem; color: #666; text-align: center; margin-bottom: 6px; }
+
+        .student-card {
+            background-color: #fff3e0;
+            border: 1.5px solid #ffcc80;
+            border-radius: 10px;
+            padding: 8px 10px;
+            margin-bottom: 6px;
+        }
+        .student-name { font-size: 1rem; font-weight: bold; color: #bf360c; }
+        .student-meta { font-size: 0.75rem; color: #5d4037; margin-top: 2px; }
+        .small-btn {
+            padding: 4px 10px;
+            border-radius: 8px;
+            border: none;
+            font-size: 0.75rem;
+            font-weight: bold;
+            cursor: pointer;
+            background-color: #ff9800;
+            color: white;
+            margin-top: 5px;
+        }
+
+        .input-group { margin-bottom: 6px; }
+        .input-group label { font-size: 0.8rem; color: #444; font-weight: bold; display: block; margin-bottom: 2px; }
+        .input-group select {
+            width: 100%;
+            padding: 6px 8px;
+            font-size: 0.9rem;
+            border-radius: 8px;
+            border: 1.5px solid #ccc;
+            background-color: #fff;
+        }
+
+        #score-board {
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            background-color: #f1f8e9;
+            padding: 6px 8px;
+            border-radius: 12px;
+            margin: 4px 0;
+        }
+
+        #timer { font-size: 1.5rem; color: #ff9800; font-weight: bold; }
+        #situp-count { font-size: 2.5rem; color: #4caf50; font-weight: bold; }
+
+        #feedback {
+            background-color: #fff9c4;
+            padding: 7px 10px;
+            border-radius: 10px;
+            text-align: center;
+            font-size: 0.85rem;
+            font-weight: bold;
+            color: #333;
+            border: 1.5px solid #fff176;
+            min-height: 38px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 4px;
+        }
+
+        .tips-box {
+            font-size: 0.74rem;
+            color: #37474f;
+            background-color: #e3f2fd;
+            padding: 6px 8px;
+            border-radius: 8px;
+            margin: 4px 0;
+            line-height: 1.3;
+        }
+
+        #history-box {
+            flex: 1;
+            overflow-y: auto;
+            min-height: 160px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 8px;
+            margin-bottom: 8px;
+            background-color: #fafafa;
+        }
+        .history-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 12px;
+            border-bottom: 1px solid #eee;
+            font-size: 0.9rem;
+            color: #222;
+        }
+
+        .faces-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .faces-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+            gap: 10px;
+            overflow-y: auto;
+            max-height: 460px;
+            padding-right: 4px;
+        }
+        .face-card {
+            border: 1.5px solid #e0e0e0;
+            border-radius: 10px;
+            padding: 10px;
+            background: #fafafa;
+            color: #222;
+        }
+        .face-card.undone {
+            border-color: #ef5350;
+            background: #fff5f5;
+        }
+        .tag-done {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: bold;
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+        .tag-undone {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: bold;
+            background: #ffebee;
+            color: #c62828;
+        }
+
+        .action-row {
+            display: flex;
+            gap: 8px;
+            margin-top: 4px;
+        }
+        button.action-btn {
+            flex: 1;
+            width: 100%;
+            padding: 9px;
+            font-size: 0.92rem;
+            border: none;
+            border-radius: 22px;
+            cursor: pointer;
+            font-weight: bold;
+            color: white;
+            background-color: #4caf50;
+            margin-top: 4px;
+        }
+        button.action-btn:disabled { background-color: #ccc; cursor: not-allowed; }
+
+        @media screen and (max-width: 768px) {
+            body {
+                padding: 4px;
+                align-items: flex-start;
+                min-height: 100vh;
+                overflow-y: auto !important;
+            }
+            #app-container {
+                flex-direction: column !important;
+                height: auto !important;
+                max-height: none !important;
+                overflow: visible !important;
+            }
+            #video-pane {
+                width: 100% !important;
+                height: 250px !important;
+                flex-shrink: 0;
+            }
+            #ui-pane {
+                width: 100% !important;
+                height: auto !important;
+                max-height: none !important;
+                overflow-y: visible !important;
+                padding-bottom: 60px;
+            }
+            #app-container.challenge-active #video-pane {
+                width: 100% !important;
+                height: 100vh !important;
+                position: fixed;
+                top: 0;
+                left: 0;
+                z-index: 100;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <!-- 左側：視像鏡頭區 -->
+    <div id="video-pane">
+        <div id="body-status-badge">⏳ 載入人臉模型中...</div>
+        <div id="ready-countdown-overlay">3</div>
+        <div id="immersive-hud">
+            <div class="hud-card">
+                <div class="hud-title">時間</div>
+                <div id="hud-timer" class="hud-value" style="color: #ff9800;">60s</div>
+            </div>
+            <div class="hud-card">
+                <div class="hud-title">次數</div>
+                <div id="hud-count" class="hud-value" style="color: #4caf50;">0</div>
+            </div>
+        </div>
+        <video class="input_video" playsinline></video>
+        <canvas class="output_canvas"></canvas>
+    </div>
+
+    <!-- 右側：功能操作面板 -->
+    <div id="ui-pane">
+        <div class="tab-header">
+            <button class="tab-btn active" onclick="switchTab('challenge')">🤖 考試挑戰</button>
+            <button class="tab-btn" onclick="switchTab('history')">📊 考試紀錄</button>
+            <button class="tab-btn" onclick="switchTab('faces')">🧑‍🎓 班別與7日狀態</button>
+        </div>
+
+        <!-- TAB 1: 考試挑戰 -->
+        <div id="tab-challenge" class="tab-content active">
+            <div>
+                <h1>一分鐘仰臥起坐考試</h1>
+                <div class="subtitle">
+                    操作者：<span id="session-user-badge" style="font-weight:bold;color:#c2185b;">驗證中...</span>
+                </div>
+            </div>
+
+            <!-- 當前考生顯示（先認學生樣，再開始測試） -->
+            <div class="student-card">
+                <div id="current-student-display" class="student-name">請正對鏡頭進行正面人臉識別...</div>
+                <div id="current-student-meta" class="student-meta">人臉庫狀態：<span id="db-face-count-badge">載入中...</span></div>
+                <button type="button" class="small-btn" onclick="resetStudentRecognition(true)">🔄 換人 / 重新認人</button>
+            </div>
+
+            <!-- 鏡頭選擇下拉選單 -->
+            <div class="input-group">
+                <label>選擇相機鏡頭（前置 / 後置）：</label>
+                <select id="camera-select">
+                    <option value="">正在偵測可用鏡頭...</option>
+                </select>
+            </div>
+
+            <div class="tips-box">
+                💡 <b>考試流程：</b>1. 先認出學生樣 ➔ 2. 全身入鏡 ➔ 3. 比「👌 OK」手勢數 3 聲開始 ➔ 4. 結束後按「確認」才上傳。
+            </div>
+
+            <div id="score-board">
+                <div>
+                    <div style="font-size:0.75rem; color:#666;">剩餘時間</div>
+                    <div id="timer">60s</div>
+                </div>
+                <div>
+                    <div style="font-size:0.75rem; color:#666;">有效次數</div>
+                    <div id="situp-count">0</div>
+                </div>
+            </div>
+
+            <div id="feedback">請先正對鏡頭識別考生身分，再讓全身入鏡並比出「👌 OK」手勢。</div>
+
+            <div>
+                <!-- 進行中：提前結束按鈕 -->
+                <button id="stop-btn" class="action-btn" style="background-color: #f44336; display: none;">⏹ 結束本輪測試</button>
+
+                <!-- 結束後（待確認）：重測此學生 + 確認並上傳 -->
+                <div id="confirm-actions" class="action-row" style="display: none;">
+                    <button type="button" id="retry-student-btn" class="action-btn" style="background-color: #fb8c00;" onclick="retryCurrentStudent()">🔁 重測此學生</button>
+                    <button type="button" id="confirm-upload-btn" class="action-btn" style="background-color: #1e88e5;" onclick="confirmAndUploadScore()">✅ 確認並上傳</button>
+                </div>
+
+                <!-- 尚未開始提示按鈕 -->
+                <button id="start-btn" class="action-btn" style="background-color: #ff9800;" disabled>認出考生與全身入鏡後比「👌 OK」開始</button>
+            </div>
+        </div>
+
+        <!-- TAB 2: 考試紀錄（exam_records） -->
+        <div id="tab-history" class="tab-content" style="display: none;">
+            <div>
+                <h1>仰臥起坐考試紀錄</h1>
+            </div>
+
+            <div id="history-box">
+                <div style="text-align: center; color: #888; padding: 20px;">載入中...</div>
+            </div>
+
+            <div class="action-row">
+                <button type="button" class="small-btn" style="margin-top:0;background-color:#2196f3;padding:6px 12px;" onclick="fetchExamHistory()">🔄 重新整理紀錄</button>
+                <button type="button" class="small-btn" style="margin-top:0;background-color:#4caf50;padding:6px 12px;" onclick="exportClassScores()">📥 匯出同班成績</button>
+            </div>
+        </div>
+
+        <!-- TAB 3: 同班排序 + 7天內考試狀態 Tag -->
+        <div id="tab-faces" class="tab-content" style="display: none;">
+            <div>
+                <h1>學生名單（同班排序 · 7天內考試狀態）</h1>
+                <div id="faces-summary-text" class="subtitle">載入中...</div>
+            </div>
+
+            <div class="faces-toolbar">
+                <select id="face-class-filter" onchange="renderFaceLibrary()" style="padding:6px 10px;border-radius:8px;border:1.5px solid #ccc;font-size:0.85rem;">
+                    <option value="">全部班別（同班排序）</option>
+                </select>
+                <div style="display:flex;gap:6px;">
+                    <button type="button" class="small-btn" style="margin-top:0;background-color:#2196f3;padding:6px 12px;" onclick="refreshFacesAndExamStatus()">🔄 重新整理</button>
+                    <button type="button" class="small-btn" style="margin-top:0;background-color:#4caf50;padding:6px 12px;" onclick="exportClassScores()">📥 匯出同班成績</button>
+                </div>
+            </div>
+
+            <div id="face-list-grid" class="faces-grid"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- 1. Supabase 設定 ---
+    const SUPABASE_URL = 'url';
+    const SUPABASE_ANON_KEY = 'anon key';
+    const supabaseClient = (SUPABASE_URL.startsWith('http'))
+        ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+        : null;
+
+    const videoElement = document.getElementsByClassName('input_video')[0];
+    const canvasElement = document.getElementsByClassName('output_canvas')[0];
+    const canvasCtx = canvasElement.getContext('2d');
+    const startBtn = document.getElementById('start-btn');
+    const stopBtn = document.getElementById('stop-btn');
+    const confirmActions = document.getElementById('confirm-actions');
+    const retryStudentBtn = document.getElementById('retry-student-btn');
+    const confirmUploadBtn = document.getElementById('confirm-upload-btn');
+    const countDisplay = document.getElementById('situp-count');
+    const timerDisplay = document.getElementById('timer');
+    const hudCount = document.getElementById('hud-count');
+    const hudTimer = document.getElementById('hud-timer');
+    const feedbackDisplay = document.getElementById('feedback');
+    const bodyStatusBadge = document.getElementById('body-status-badge');
+    const appContainer = document.getElementById('app-container');
+    const readyCountdownOverlay = document.getElementById('ready-countdown-overlay');
+    const cameraSelect = document.getElementById('camera-select');
+
+    let activeOperatorId = null;
+    let currentTab = 'challenge';
+    let currentStudent = null;
+    let registeredStudents = [];
+    let recent7DaysExamMap = {}; // { [student_id]: { best: number, lastAt: string } }
+    let scoreTableRows = [];
+    let faceModelsReady = false;
+    let isDetectingFace = false;
+
+    let situpCounter = 0;
+    let pendingScoreToConfirm = null;
+    let isAwaitingConfirm = false;
+    let stage = 'down';
+    let isRunning = false;
+    let isCountdownActive = false;
+    let isFullBodyReady = false;
+    let okGestureHoldCount = 0;
+    let timeLeft = 60;
+    let countdownInterval;
+    let currentStream = null;
+    let cameraAnimationId = null;
+    let selectedDeviceId = null;
+    let isFrontCamera = true;
+    let latestHandLandmarks = null;
+    let lastOkPromptTime = 0;
+
+    // --- 2. 檢查 session 與 user_id ---
+    window.addEventListener('DOMContentLoaded', async () => {
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlStudentId = urlParams.get('user_id');
+        const sessionUserId = sessionStorage.getItem('current_user_id');
+
+        if (!sessionUserId || (urlStudentId && urlStudentId !== sessionUserId)) {
+            alert('⚠️ 偵測到身分不符或未登入，請先重新登入！');
+            window.location.href = 'index.html';
+            return;
+        }
+
+        activeOperatorId = sessionUserId;
+        document.getElementById('session-user-badge').innerText = activeOperatorId;
+
+        await initCameras();
+        await loadFaceApiModels();
+        await Promise.all([
+            loadStudentFacesFromSupabase(),
+            loadRecent7DaysExamStatus(),
+            loadScoreTableCsv()
+        ]);
+    });
+
+    // --- 3. 讀取 ./score/score_table.csv 與計算 final_score ---
+    function normalizeGender(g) {
+        const v = String(g ?? '').trim().toUpperCase();
+        if (['M', 'MALE', '男', '1'].includes(v)) return 'M';
+        if (['F', 'FEMALE', '女', '2'].includes(v)) return 'F';
+        return v;
+    }
+
+    function normalizeGrade(gr) {
+        const raw = String(gr ?? '').trim();
+        if (!raw) return '';
+        const match = raw.match(/\d+/);
+        return match ? String(Number(match[0])) : raw.toUpperCase();
+    }
+
+    function parseCsvLine(line) {
+        const out = [];
+        let cur = '';
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+            const ch = line[i];
+            if (ch === '"') {
+                inQuotes = !inQuotes;
+            } else if (ch === ',' && !inQuotes) {
+                out.push(cur.trim());
+                cur = '';
+            } else {
+                cur += ch;
+            }
+        }
+        out.push(cur.trim());
+        return out;
+    }
+
+    async function loadScoreTableCsv() {
+        try {
+            const res = await fetch('./score/score_table.csv', { cache: 'no-store' });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const text = await res.text();
+            const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            if (lines.length < 2) return;
+
+            const headers = parseCsvLine(lines[0]).map(h => h.replace(/^\uFEFF/, '').trim().toLowerCase());
+            const idxGender = headers.indexOf('gender');
+            const idxGrade = headers.indexOf('grade');
+            const idxCategory = headers.indexOf('category');
+            const idxLower = headers.indexOf('lower_limit');
+            const idxUpper = headers.indexOf('upper_limit');
+            const idxScore = headers.indexOf('score');
+
+            scoreTableRows = lines.slice(1).map(line => {
+                const cols = parseCsvLine(line);
+                return {
+                    gender: idxGender >= 0 ? normalizeGender(cols[idxGender]) : '',
+                    grade: idxGrade >= 0 ? normalizeGrade(cols[idxGrade]) : '',
+                    category: idxCategory >= 0 ? String(cols[idxCategory] || '').trim().toLowerCase() : 'situp',
+                    lower_limit: Number(cols[idxLower]),
+                    upper_limit: Number(cols[idxUpper]),
+                    score: Number(cols[idxScore])
+                };
+            }).filter(r =>
+                (!r.category || r.category === 'situp') &&
+                !Number.isNaN(r.lower_limit) &&
+                !Number.isNaN(r.upper_limit) &&
+                !Number.isNaN(r.score)
+            );
+        } catch (err) {
+            console.error('載入 ./score/score_table.csv 失敗:', err);
+        }
+    }
+
+    function calculateFinalScore(scoreValue, student) {
+        const val = Number(scoreValue);
+        if (Number.isNaN(val) || !student || !scoreTableRows.length) return null;
+
+        const stuGender = normalizeGender(student.gender);
+        const stuGrade = normalizeGrade(student.grade || student.class_name);
+
+        const matched = scoreTableRows.find(row => {
+            const genderMatch = !row.gender || !stuGender || row.gender === stuGender;
+            const gradeMatch = !row.grade || !stuGrade || row.grade === stuGrade;
+            return genderMatch && gradeMatch && val >= row.lower_limit && val < row.upper_limit;
+        });
+
+        return matched ? matched.score : null;
+    }
+
+    async function loadFaceApiModels() {
+        const badge = document.getElementById('db-face-count-badge');
+        try {
+            badge.innerText = '正在載入 Face-API 模型...';
+            const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
+            await faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL);
+            await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+            await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+            faceModelsReady = true;
+        } catch (err) {
+            console.error('Face-API 載入失敗:', err);
+            badge.innerText = '⚠️ Face-API 載入失敗';
+        }
+    }
+
+    async function loadStudentFacesFromSupabase() {
+        const badge = document.getElementById('db-face-count-badge');
+        if (!supabaseClient) {
+            badge.innerText = '⚠️ 未設定 Supabase';
+            return;
+        }
+
+        let { data: users, error } = await supabaseClient
+            .from('students_db')
+            .select('student_id, name, gender, grade, class_name, face_encoding');
+
+        if (error && String(error.message || '').includes('gender')) {
+            const fallback = await supabaseClient
+                .from('students_db')
+                .select('student_id, name, grade, class_name, face_encoding');
+            users = fallback.data;
+            error = fallback.error;
+        }
+
+        if (error) {
+            console.error('讀取 students_db 失敗:', error);
+            badge.innerText = `⚠️ 讀取失敗: ${error.message}`;
+            return;
+        }
+
+        const list = [];
+        for (const u of (users || [])) {
+            let enc = u.face_encoding;
+            if (typeof enc === 'string') {
+                try { enc = JSON.parse(enc); } catch (e) { enc = null; }
+            }
+            const frontArr = (enc && Array.isArray(enc.front) && enc.front.length > 0)
+                ? new Float32Array(enc.front)
+                : null;
+
+            list.push({
+                student_id: u.student_id,
+                name: u.name || u.student_id,
+                gender: u.gender || '',
+                grade: u.grade || '',
+                class_name: u.class_name || '',
+                frontDescriptor: frontArr
+            });
+        }
+
+        list.sort((a, b) => {
+            const cA = (a.class_name || '').trim();
+            const cB = (b.class_name || '').trim();
+            if (cA !== cB) return cA.localeCompare(cB, 'zh-HK', { numeric: true });
+            return String(a.student_id).localeCompare(String(b.student_id), 'zh-HK', { numeric: true });
+        });
+
+        registeredStudents = list;
+        populateClassFilterOptions();
+        const validCount = registeredStudents.filter(s => s.frontDescriptor !== null).length;
+        badge.innerText = `人臉庫 ${validCount}/${registeredStudents.length} 人已就緒`;
+    }
+
+    async function loadRecent7DaysExamStatus() {
+        recent7DaysExamMap = {};
+        if (!supabaseClient) return;
+
+        const sevenDaysAgoIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+        const { data, error } = await supabaseClient
+            .from('exam_records')
+            .select('student_id, category, score_value, created_at')
+            .eq('category', 'situp')
+            .gte('created_at', sevenDaysAgoIso)
+            .order('created_at', { ascending: false });
+
+        if (error) {
+            console.error('查詢 7 天內考試紀錄失敗:', error);
+            return;
+        }
+
+        for (const r of (data || [])) {
+            if (!recent7DaysExamMap[r.student_id]) {
+                recent7DaysExamMap[r.student_id] = {
+                    best: r.score_value,
+                    lastAt: r.created_at
+                };
+            } else if (r.score_value > recent7DaysExamMap[r.student_id].best) {
+                recent7DaysExamMap[r.student_id].best = r.score_value;
+            }
+        }
+    }
+
+    async function refreshFacesAndExamStatus() {
+        await Promise.all([loadStudentFacesFromSupabase(), loadRecent7DaysExamStatus()]);
+        renderFaceLibrary();
+    }
+
+    async function recognizeStudentFace() {
+        if (!faceModelsReady || isDetectingFace || currentStudent || isAwaitingConfirm || videoElement.readyState < 2) return;
+
+        isDetectingFace = true;
+        try {
+            const detection = await faceapi
+                .detectSingleFace(videoElement)
+                .withFaceLandmarks()
+                .withFaceDescriptor();
+
+            if (detection && !currentStudent && !isRunning && !isCountdownActive && !isAwaitingConfirm) {
+                let bestMatch = null;
+                let lowestDist = 0.55;
+                for (const stu of registeredStudents) {
+                    if (!stu.frontDescriptor) continue;
+                    const dist = faceapi.euclideanDistance(detection.descriptor, stu.frontDescriptor);
+                    if (dist < lowestDist) {
+                        lowestDist = dist;
+                        bestMatch = stu;
+                    }
+                }
+                if (bestMatch) {
+                    currentStudent = bestMatch;
+                    const exam7d = recent7DaysExamMap[bestMatch.student_id];
+                    const statusText = exam7d ? `7天內已考 (${exam7d.best}下)` : '7天內未考';
+                    document.getElementById('current-student-display').innerText = `${bestMatch.name} (${bestMatch.student_id})`;
+                    document.getElementById('current-student-meta').innerText =
+                        `${bestMatch.class_name || '未分班'} · ${statusText}`;
+                    speak(`已確認 ${bestMatch.name}，請全身入鏡並比出 OK 手勢。`);
+                }
+            }
+        } catch (e) {
+            console.warn('人臉辨識錯誤:', e);
+        } finally {
+            isDetectingFace = false;
+        }
+    }
+
+    function resetStudentRecognition(announce = false) {
+        clearInterval(countdownInterval);
+        currentStudent = null;
+        pendingScoreToConfirm = null;
+        isAwaitingConfirm = false;
+        isRunning = false;
+        isCountdownActive = false;
+        isFullBodyReady = false;
+        okGestureHoldCount = 0;
+        situpCounter = 0;
+        stage = 'down';
+        timeLeft = 60;
+
+        countDisplay.innerText = '0';
+        hudCount.innerText = '0';
+        timerDisplay.innerText = '60s';
+        hudTimer.innerText = '60s';
+
+        confirmActions.style.display = 'none';
+        stopBtn.style.display = 'none';
+        startBtn.style.display = 'block';
+        startBtn.disabled = true;
+
+        document.getElementById('current-student-display').innerText = '請正對鏡頭進行正面人臉識別...';
+        document.getElementById('current-student-meta').innerText = '尚未鎖定考生';
+        feedbackDisplay.innerText = '請先正對鏡頭識別考生身分，再讓全身入鏡並比出「👌 OK」手勢。';
+        if (announce) speak('已重設，請下一位同學正對鏡頭。');
+    }
+
+    function retryCurrentStudent() {
+        if (!currentStudent) return;
+        clearInterval(countdownInterval);
+        pendingScoreToConfirm = null;
+        isAwaitingConfirm = false;
+        isRunning = false;
+        isCountdownActive = false;
+        isFullBodyReady = false;
+        okGestureHoldCount = 0;
+        situpCounter = 0;
+        stage = 'down';
+        timeLeft = 60;
+
+        countDisplay.innerText = '0';
+        hudCount.innerText = '0';
+        timerDisplay.innerText = '60s';
+        hudTimer.innerText = '60s';
+
+        confirmActions.style.display = 'none';
+        stopBtn.style.display = 'none';
+        startBtn.style.display = 'block';
+        startBtn.disabled = true;
+
+        feedbackDisplay.innerText = `🔁 重測 ${currentStudent.name}：請全身入鏡並比出「👌 OK」手勢開始。`;
+        speak(`重測 ${currentStudent.name}，請全身入鏡並比出 OK 手勢。`);
+    }
+
+    async function initCameras() {
+        try {
+            const tempStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+            tempStream.getTracks().forEach(track => track.stop());
+
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const videoDevices = devices.filter(device => device.kind === 'videoinput');
+
+            cameraSelect.innerHTML = '';
+            if (videoDevices.length === 0) {
+                cameraSelect.innerHTML = '<option value="">預設鏡頭</option>';
+                selectedDeviceId = null;
+                startSelectedCamera(null);
+                return;
+            }
+
+            videoDevices.forEach((device, index) => {
+                const option = document.createElement('option');
+                option.value = device.deviceId;
+                const lower = (device.label || '').toLowerCase();
+                let tag = '';
+                if (lower.includes('front') || lower.includes('user') || lower.includes('前')) tag = ' (前置)';
+                else if (lower.includes('back') || lower.includes('environment') || lower.includes('後')) tag = ' (後置)';
+                option.text = (device.label || `鏡頭 ${index + 1}`) + tag;
+                cameraSelect.appendChild(option);
+            });
+
+            const frontDev = videoDevices.find(d => {
+                const l = (d.label || '').toLowerCase();
+                return l.includes('front') || l.includes('user') || l.includes('前');
+            }) || videoDevices[0];
+
+            selectedDeviceId = frontDev.deviceId;
+            cameraSelect.value = selectedDeviceId;
+            startSelectedCamera(selectedDeviceId);
+
+            cameraSelect.addEventListener('change', (e) => {
+                selectedDeviceId = e.target.value || null;
+                if (currentTab === 'challenge') {
+                    startSelectedCamera(selectedDeviceId);
+                }
+            });
+        } catch (err) {
+            console.error('無法取得相機列表:', err);
+            selectedDeviceId = null;
+            startSelectedCamera(null);
+        }
+    }
+
+    function stopCamera() {
+        if (cameraAnimationId) {
+            cancelAnimationFrame(cameraAnimationId);
+            cameraAnimationId = null;
+        }
+        if (currentStream) {
+            currentStream.getTracks().forEach(track => track.stop());
+            currentStream = null;
+        }
+        videoElement.srcObject = null;
+        latestHandLandmarks = null;
+        isFullBodyReady = false;
+        okGestureHoldCount = 0;
+    }
+
+    async function startSelectedCamera(deviceId) {
+        stopCamera();
+
+        const constraints = {
+            video: deviceId
+                ? { deviceId: { exact: deviceId }, width: { ideal: 640 }, height: { ideal: 480 } }
+                : { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }
+        };
+
+        try {
+            currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+            videoElement.srcObject = currentStream;
+            await videoElement.play();
+
+            const track = currentStream.getVideoTracks()[0];
+            const label = (track && track.label ? track.label : '').toLowerCase();
+            if (label.includes('back') || label.includes('environment') || label.includes('後')) {
+                isFrontCamera = false;
+            } else if (label.includes('front') || label.includes('user') || label.includes('前')) {
+                isFrontCamera = true;
+            } else {
+                isFrontCamera = !deviceId;
+            }
+
+            async function renderFrame() {
+                if (currentTab !== 'challenge' || !currentStream || videoElement.readyState < 2) {
+                    cameraAnimationId = requestAnimationFrame(renderFrame);
+                    return;
+                }
+
+                if (!currentStudent && !isRunning && !isCountdownActive && !isAwaitingConfirm) {
+                    await recognizeStudentFace();
+                }
+
+                await pose.send({ image: videoElement });
+
+                if (currentStudent && !isRunning && !isCountdownActive && !isAwaitingConfirm && isFullBodyReady) {
+                    await hands.send({ image: videoElement });
+                }
+                cameraAnimationId = requestAnimationFrame(renderFrame);
+            }
+            cameraAnimationId = requestAnimationFrame(renderFrame);
+        } catch (err) {
+            console.error('啟動選定鏡頭失敗:', err);
+            alert('啟動鏡頭失敗，請檢查相機權限或裝置是否被佔用。');
+        }
+    }
+
+    function switchTab(tabName) {
+        currentTab = tabName;
+        const buttons = document.querySelectorAll('.tab-btn');
+        buttons.forEach(btn => btn.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(content => {
+            content.classList.remove('active');
+            content.style.display = 'none';
+        });
+
+        if (tabName === 'challenge') {
+            appContainer.classList.remove('full-ui');
+            buttons[0].classList.add('active');
+            const target = document.getElementById('tab-challenge');
+            target.classList.add('active');
+            target.style.display = 'flex';
+            startSelectedCamera(selectedDeviceId);
+        } else {
+            if (isRunning || isCountdownActive) {
+                alert('考試正在進行或倒數中，請先完成或結束本輪測試！');
+                currentTab = 'challenge';
+                buttons[0].classList.add('active');
+                document.getElementById('tab-challenge').classList.add('active');
+                document.getElementById('tab-challenge').style.display = 'flex';
+                return;
+            }
+            stopCamera();
+            appContainer.classList.add('full-ui');
+
+            if (tabName === 'history') {
+                buttons[1].classList.add('active');
+                const target = document.getElementById('tab-history');
+                target.classList.add('active');
+                target.style.display = 'flex';
+                fetchExamHistory();
+            } else if (tabName === 'faces') {
+                buttons[2].classList.add('active');
+                const target = document.getElementById('tab-faces');
+                target.classList.add('active');
+                target.style.display = 'flex';
+                refreshFacesAndExamStatus();
+            }
+        }
+    }
+
+    const synth = window.speechSynthesis;
+    const speak = (text) => {
+        if (!synth) return;
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'zh-HK';
+        synth.cancel();
+        synth.speak(utter);
+    };
+
+    function calculateAngle(a, b, c) {
+        const radians = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x);
+        let angle = Math.abs(radians * 180.0 / Math.PI);
+        if (angle > 180.0) angle = 360 - angle;
+        return angle;
+    }
+
+    function dist2D(p1, p2) {
+        return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    }
+
+    function checkFullBody(landmarks) {
+        const keyPoints = [0, 11, 12, 23, 24, 25, 26];
+        return keyPoints.every(idx => landmarks[idx] && landmarks[idx].visibility > 0.45);
+    }
+
+    function isOkGesture(landmarks) {
+        if (!landmarks || landmarks.length < 21) return false;
+        const wrist = landmarks[0];
+        const thumbTip = landmarks[4];
+        const indexTip = landmarks[8];
+        const middleTip = landmarks[12];
+        const ringTip = landmarks[16];
+        const pinkyTip = landmarks[20];
+        const middleMcp = landmarks[9];
+
+        const handScale = Math.max(dist2D(wrist, middleMcp), 0.05);
+        const pinchDist = dist2D(thumbTip, indexTip);
+        const isPinched = pinchDist < handScale * 0.45;
+
+        const middleExtended = dist2D(wrist, middleTip) > dist2D(wrist, landmarks[10]) * 1.15;
+        const ringExtended = dist2D(wrist, ringTip) > dist2D(wrist, landmarks[14]) * 1.15;
+        const pinkyExtended = dist2D(wrist, pinkyTip) > dist2D(wrist, landmarks[18]) * 1.15;
+
+        return isPinched && middleExtended && ringExtended && pinkyExtended;
+    }
+
+    function onHandResults(results) {
+        if (currentTab !== 'challenge') return;
+        if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+            latestHandLandmarks = results.multiHandLandmarks[0];
+        } else {
+            latestHandLandmarks = null;
+        }
+    }
+
+    function onResults(results) {
+        if (currentTab !== 'challenge' || !currentStream) return;
+
+        canvasElement.width = videoElement.videoWidth || 640;
+        canvasElement.height = videoElement.videoHeight || 480;
+
+        canvasCtx.save();
+        canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+        if (isFrontCamera) {
+            canvasCtx.scale(-1, 1);
+            canvasCtx.translate(-canvasElement.width, 0);
+        }
+        canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+        if (results.poseLandmarks) {
+            drawConnectors(canvasCtx, results.poseLandmarks, POSE_CONNECTIONS, {color: '#00FF00', lineWidth: 3});
+            drawLandmarks(canvasCtx, results.poseLandmarks, {color: '#FF0000', lineWidth: 1, radius: 4});
+
+            const fullBodyVisible = checkFullBody(results.poseLandmarks);
+
+            if (isAwaitingConfirm) {
+                bodyStatusBadge.style.backgroundColor = '#1e88e5';
+                bodyStatusBadge.innerText = `📋 已完成 ${situpCounter} 下，請按「確認並上傳」或「重測」`;
+                canvasCtx.restore();
+                return;
+            }
+
+            if (!isRunning && !isCountdownActive) {
+                if (!currentStudent) {
+                    isFullBodyReady = false;
+                    okGestureHoldCount = 0;
+                    bodyStatusBadge.style.backgroundColor = '#ff9800';
+                    bodyStatusBadge.innerText = '🔍 請先正對鏡頭識別學生樣';
+                    feedbackDisplay.innerText = '步驟 1：請先讓系統認出學生樣，再全身入鏡並比「👌 OK」手勢。';
+                    canvasCtx.restore();
+                    return;
+                }
+
+                if (fullBodyVisible) {
+                    isFullBodyReady = true;
+                    bodyStatusBadge.style.backgroundColor = '#2196f3';
+                    bodyStatusBadge.innerText = `👌 ${currentStudent.name} 全身已入鏡，請比 OK`;
+
+                    const okDetected = isOkGesture(latestHandLandmarks);
+                    if (okDetected) {
+                        okGestureHoldCount++;
+                        feedbackDisplay.innerText = `👌 偵測到 OK 手勢 (${okGestureHoldCount}/4)...`;
+                        if (okGestureHoldCount >= 4) {
+                            okGestureHoldCount = 0;
+                            latestHandLandmarks = null;
+                            triggerPreCountdown();
+                        }
+                    } else {
+                        okGestureHoldCount = 0;
+                        feedbackDisplay.innerText = `✅ 已確認 ${currentStudent.name} 與全身入鏡！請比出「👌 OK」手勢開始。`;
+                        const now = Date.now();
+                        if (now - lastOkPromptTime > 5000) {
+                            lastOkPromptTime = now;
+                            speak('已看到全身，請比出OK手勢開始');
+                        }
+                    }
+                } else {
+                    isFullBodyReady = false;
+                    okGestureHoldCount = 0;
+                    bodyStatusBadge.style.backgroundColor = '#f44336';
+                    bodyStatusBadge.innerText = '❌ 請退後，全身需入鏡';
+                    feedbackDisplay.innerText = '請退後讓鏡頭完整拍到你的全身。';
+                }
+                canvasCtx.restore();
+                return;
+            }
+
+            if (isRunning) {
+                const landmarks = results.poseLandmarks;
+                const side = landmarks[12].visibility > landmarks[11].visibility ? 'right' : 'left';
+                const shoulder = side === 'right' ? landmarks[12] : landmarks[11];
+                const hip = side === 'right' ? landmarks[24] : landmarks[23];
+                const knee = side === 'right' ? landmarks[26] : landmarks[25];
+                const ankle = side === 'right' ? landmarks[28] : landmarks[27];
+
+                const hipAngle = calculateAngle(shoulder, hip, knee);
+                const kneeAngle = calculateAngle(hip, knee, ankle);
+
+                if (stage === 'down' && hipAngle < 75) {
+                    if (kneeAngle > 140) {
+                        feedbackDisplay.innerText = "⚠️ 記得要曲膝，雙腳踩在地上！";
+                    } else {
+                        stage = 'up';
+                        situpCounter++;
+                        countDisplay.innerText = situpCounter;
+                        hudCount.innerText = situpCounter;
+                        speak(situpCounter.toString());
+                        feedbackDisplay.innerText = "👍 做得好！保持節奏！";
+                    }
+                } else if (stage === 'up' && hipAngle > 135) {
+                    stage = 'down';
+                    feedbackDisplay.innerText = "⬇️ 背部向下躺，準備下一動作！";
+                }
+            }
+        } else {
+            if (!isRunning && !isCountdownActive && !isAwaitingConfirm) {
+                isFullBodyReady = false;
+                okGestureHoldCount = 0;
+                bodyStatusBadge.style.backgroundColor = '#f44336';
+                bodyStatusBadge.innerText = '❌ 未偵測到人影';
+            }
+        }
+        canvasCtx.restore();
+    }
+
+    const pose = new Pose({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`});
+    pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+    pose.onResults(onResults);
+
+    const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+    hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
+    hands.onResults(onHandResults);
+
+    function triggerPreCountdown() {
+        if (!currentStudent || !isFullBodyReady) return;
+        isCountdownActive = true;
+        isFullBodyReady = false;
+        bodyStatusBadge.style.backgroundColor = '#ff9800';
+        bodyStatusBadge.innerText = '👌 OK 確認！準備開始';
+
+        let count = 3;
+        readyCountdownOverlay.style.display = 'block';
+        readyCountdownOverlay.innerText = count;
+        speak(count.toString());
+        feedbackDisplay.innerText = `👌 OK 手勢確認！倒數 ${count} 秒開始...`;
+
+        const preTimer = setInterval(() => {
+            count--;
+            if (count > 0) {
+                readyCountdownOverlay.innerText = count;
+                speak(count.toString());
+                feedbackDisplay.innerText = `倒數 ${count} 秒...`;
+            } else if (count === 0) {
+                readyCountdownOverlay.innerText = '開始！';
+                speak('開始');
+            } else {
+                clearInterval(preTimer);
+                readyCountdownOverlay.style.display = 'none';
+                startChallenge();
+            }
+        }, 1000);
+    }
+
+    function startChallenge() {
+        if (!currentStudent) {
+            isCountdownActive = false;
+            return;
+        }
+
+        appContainer.classList.add('challenge-active');
+        startBtn.style.display = 'none';
+        confirmActions.style.display = 'none';
+        stopBtn.style.display = 'block';
+        cameraSelect.disabled = true;
+
+        situpCounter = 0;
+        pendingScoreToConfirm = null;
+        isAwaitingConfirm = false;
+        stage = 'down';
+        countDisplay.innerText = '0';
+        hudCount.innerText = '0';
+        timeLeft = 60;
+        timerDisplay.innerText = '60s';
+        hudTimer.innerText = '60s';
+        isRunning = true;
+        isCountdownActive = false;
+
+        speak("考試開始！加油！");
+        feedbackDisplay.innerText = "考試開始！保持標準動作！";
+
+        countdownInterval = setInterval(() => {
+            timeLeft--;
+            timerDisplay.innerText = `${timeLeft}s`;
+            hudTimer.innerText = `${timeLeft}s`;
+
+            if (timeLeft === 10) {
+                speak("最後十秒，加油！堅持住！");
+                feedbackDisplay.innerText = "🔥 最後 10 秒衝刺！";
+            } else if (timeLeft <= 3 && timeLeft > 0) {
+                speak(timeLeft.toString());
+            }
+
+            if (timeLeft <= 0) {
+                finishChallengeToConfirm();
+            }
+        }, 1000);
+    }
+
+    stopBtn.addEventListener('click', finishChallengeToConfirm);
+
+    // 結束後先暫存成績，交由使用者按「確認並上傳」或「重測此學生」
+    function finishChallengeToConfirm() {
+        clearInterval(countdownInterval);
+        isRunning = false;
+        isCountdownActive = false;
+        isAwaitingConfirm = true;
+        pendingScoreToConfirm = situpCounter;
+
+        appContainer.classList.remove('challenge-active');
+        readyCountdownOverlay.style.display = 'none';
+
+        stopBtn.style.display = 'none';
+        startBtn.style.display = 'none';
+        confirmActions.style.display = 'flex';
+        retryStudentBtn.disabled = false;
+        confirmUploadBtn.disabled = false;
+        cameraSelect.disabled = false;
+
+        const studentName = currentStudent ? currentStudent.name : '考生';
+        const previewFinal = calculateFinalScore(pendingScoreToConfirm, currentStudent);
+        const finalText = previewFinal !== null ? `（換算分數：${previewFinal} 分）` : '';
+        feedbackDisplay.innerText = `📋 ${studentName} 本輪完成 ${pendingScoreToConfirm} 下${finalText}！請按「確認並上傳」或「重測此學生」。`;
+        speak(`本輪完成 ${pendingScoreToConfirm} 下，請按確認並上傳，或重測此學生。`);
+    }
+
+    async function confirmAndUploadScore() {
+        if (!currentStudent || pendingScoreToConfirm === null) return;
+        if (!supabaseClient) {
+            alert('⚠️ 尚未設定 Supabase，無法寫入 exam_records。');
+            return;
+        }
+
+        confirmUploadBtn.disabled = true;
+        retryStudentBtn.disabled = true;
+        confirmUploadBtn.innerText = '⏳ 上傳中...';
+        feedbackDisplay.innerText = '正在上傳成績至 exam_records...';
+
+        const scoreValue = parseFloat(pendingScoreToConfirm);
+        const computedFinalScore = calculateFinalScore(scoreValue, currentStudent);
+        const nowIso = new Date().toISOString();
+
+        const { error } = await supabaseClient
+            .from('exam_records')
+            .insert([{
+                student_id: currentStudent.student_id,
+                category: 'situp',
+                score_value: scoreValue,
+                final_score: computedFinalScore,
+                created_at: nowIso
+            }]);
+
+        confirmUploadBtn.innerText = '✅ 確認並上傳';
+
+        if (error) {
+            console.error(error);
+            feedbackDisplay.innerText = `❌ 上傳失敗：${error.message}`;
+            confirmUploadBtn.disabled = false;
+            retryStudentBtn.disabled = false;
+            return;
+        }
+
+        recent7DaysExamMap[currentStudent.student_id] = {
+            best: Math.max(scoreValue, recent7DaysExamMap[currentStudent.student_id]?.best || 0),
+            lastAt: nowIso
+        };
+
+        speak(`${currentStudent.name} 的成績已上傳，請下一位同學正對鏡頭。`);
+        resetStudentRecognition(false);
+        const finalLabel = computedFinalScore !== null ? `，分數 ${computedFinalScore} 分` : '';
+        feedbackDisplay.innerText = `🎉 已上傳 ${scoreValue} 下${finalLabel}至 exam_records！請下一位正對鏡頭認人。`;
+    }
+
+    async function fetchExamHistory() {
+        const historyBox = document.getElementById('history-box');
+        historyBox.innerHTML = '<div style="text-align: center; color: #888; padding: 20px;">正在讀取 exam_records...</div>';
+
+        if (!supabaseClient) {
+            historyBox.innerHTML = '<div style="text-align: center; color: #c62828; padding: 20px;">尚未設定 Supabase</div>';
+            return;
+        }
+
+        const { data, error } = await supabaseClient
+            .from('exam_records')
+            .select('student_id, category, score_value, final_score, created_at')
+            .eq('category', 'situp')
+            .order('created_at', { ascending: false })
+            .limit(30);
+
+        if (error) {
+            console.error(error);
+            historyBox.innerHTML = `<div style="text-align: center; color: red; padding: 20px;">讀取失敗：${error.message}</div>`;
+            return;
+        }
+
+        if (!data || data.length === 0) {
+            historyBox.innerHTML = '<div style="text-align: center; color: #888; padding: 20px;">exam_records 尚無 situp 考試紀錄</div>';
+            return;
+        }
+
+        historyBox.innerHTML = data.map(row => {
+            const stu = registeredStudents.find(s => s.student_id === row.student_id);
+            const nameStr = stu ? `${stu.name} (${stu.class_name || ''})` : '';
+            const t = new Date(row.created_at).toLocaleString('zh-HK');
+            const finalVal = (row.final_score !== null && row.final_score !== undefined)
+                ? row.final_score
+                : calculateFinalScore(row.score_value, stu);
+            const finalBadge = (finalVal !== null && finalVal !== undefined) ? ` · <b>${finalVal} 分</b>` : '';
+            return `<div class="history-item"><span>${t} · <b>${row.student_id}</b> ${nameStr}</span><strong>${row.score_value} 下${finalBadge}</strong></div>`;
+        }).join('');
+    }
+
+    // --- 4. 匯出同班學生成績（CSV） ---
+    async function exportClassScores() {
+        if (!supabaseClient) {
+            alert('⚠️ 尚未設定 Supabase，無法匯出成績。');
+            return;
+        }
+
+        const selectedClass = (document.getElementById('face-class-filter')?.value || '').trim();
+        const targetStudents = selectedClass
+            ? registeredStudents.filter(s => (s.class_name || '').trim() === selectedClass)
+            : registeredStudents;
+
+        if (!targetStudents.length) {
+            alert('找不到符合的學生資料。');
+            return;
+        }
+
+        const studentIds = targetStudents.map(s => s.student_id).filter(Boolean);
+        const { data: records, error } = await supabaseClient
+            .from('exam_records')
+            .select('student_id, score_value, final_score, created_at')
+            .eq('category', 'situp')
+            .in('student_id', studentIds)
+            .order('created_at', { ascending: false });
+
+        if (error) {
+            console.error('匯出成績查詢失敗:', error);
+            alert(`匯出失敗：${error.message}`);
+            return;
+        }
+
+        const csvHeader = ['班別', '學號', '姓名', '性別', '級別', '仰臥起坐次數 (score_value)', '分數 (final_score)', '考試時間'];
+        const csvRows = (records || []).map(r => {
+            const stu = targetStudents.find(s => String(s.student_id) === String(r.student_id));
+            const finalVal = (r.final_score !== null && r.final_score !== undefined)
+                ? r.final_score
+                : calculateFinalScore(r.score_value, stu);
+            return [
+                stu?.class_name || '',
+                r.student_id || '',
+                stu?.name || '',
+                stu?.gender || '',
+                stu?.grade || '',
+                r.score_value ?? '',
+                finalVal ?? '',
+                r.created_at ? new Date(r.created_at).toLocaleString('zh-HK') : ''
+            ];
+        });
+
+        const csvText = '\uFEFF' + [csvHeader, ...csvRows]
+            .map(row => row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
+            .join('\n');
+
+        const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `situp_scores_${selectedClass || 'all'}_${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    function populateClassFilterOptions() {
+        const select = document.getElementById('face-class-filter');
+        const prev = select.value;
+        const classes = Array.from(new Set(
+            registeredStudents.map(s => (s.class_name || '').trim()).filter(Boolean)
+        )).sort((a, b) => a.localeCompare(b, 'zh-HK', { numeric: true }));
+
+        select.innerHTML = '<option value="">全部班別（同班排序）</option>' +
+            classes.map(c => `<option value="${c}">${c}</option>`).join('');
+        if (classes.includes(prev)) select.value = prev;
+    }
+
+    function renderFaceLibrary() {
+        const grid = document.getElementById('face-list-grid');
+        const summary = document.getElementById('faces-summary-text');
+        const selectedClass = document.getElementById('face-class-filter').value;
+
+        const filtered = selectedClass
+            ? registeredStudents.filter(s => (s.class_name || '').trim() === selectedClass)
+            : registeredStudents;
+
+        if (filtered.length === 0) {
+            summary.innerText = '暫無學生資料';
+            grid.innerHTML = '<div style="text-align:center;color:#888;padding:20px;">students_db 暫無資料</div>';
+            return;
+        }
+
+        const doneCount = filtered.filter(s => Boolean(recent7DaysExamMap[s.student_id])).length;
+        summary.innerText = `${selectedClass || '全部班別'} · 共 ${filtered.length} 人：7天內已考 ${doneCount} 人，未考 ${filtered.length - doneCount} 人`;
+
+        grid.innerHTML = filtered.map(s => {
+            const exam7d = recent7DaysExamMap[s.student_id];
+            const tag = exam7d
+                ? `<span class="tag-done">✓ 7天內已考 (${exam7d.best}下)</span>`
+                : `<span class="tag-undone">✗ 7天內未考</span>`;
+            return `
+                <div class="face-card ${exam7d ? '' : 'undone'}">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <b>${s.name}</b>
+                        <span style="font-size:0.75rem;background:#eee;padding:2px 6px;border-radius:6px;">${s.class_name || '未分班'}</span>
+                    </div>
+                    <div style="font-size:0.78rem;color:#666;margin:4px 0;">學號：${s.student_id}</div>
+                    <div>${tag}</div>
+                </div>
+            `;
+        }).join('');
+    }
+</script>
+
+</body>
+</html>
