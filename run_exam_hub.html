@@ -229,7 +229,7 @@
         }
 
         if (offlineCps.length > 0) {
-            alert(`⚠️ 無法開始比賽！\n目前有 ${offlineCps.length} 個檢查點未連線：[ ${offlineCps.join(', ')} ]。\n請確保所有分機 (everycone_cam) 均已掃描 QR Code 並成功連線！`);
+            alert(`⚠️ 無法開始比賽！\n目前有 ${offlineCps.length} 個檢查點未連線：[ ${offlineCps.join(', ')} ]。\n請確保所有分機 (run_exam_cam) 均已掃描 QR Code 並成功連線！`);
             speak("警告，有檢查點尚未連線，無法開始比賽");
             return;
         }
@@ -457,7 +457,7 @@
         const count = parseInt(document.getElementById('cp-count-select').value);
         const container = document.getElementById('qr-container');
         container.innerHTML = '';
-        const baseUrl = window.location.origin + window.location.pathname.replace('everycone_hub.html', 'everycone_cam.html');
+        const baseUrl = window.location.origin + window.location.pathname.replace('run_exam_hub.html', 'run_exam_cam.html');
         
         for (let i = 1; i <= count; i++) {
             const targetUrl = `${baseUrl}?role=cp${i}&session=${raceSessionId}`;
