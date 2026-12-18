@@ -1,0 +1,1103 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>小學生 AI 雲端體適能系統 | 主頁</title>
+    <!-- Supabase JS 庫 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Face-api.js 用於人臉識別與特徵擷取 -->
+    <script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+    
+    <style>
+        * { box-sizing: border-box; font-family: 'Comic Sans MS', cursive, 'Microsoft JhengHei', sans-serif; }
+        body {
+            margin: 0;
+            padding: 15px;
+            background-color: #fce4ec;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        #main-card {
+            width: 100%;
+            max-width: 520px;
+            background-color: white;
+            border-radius: 20px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+            padding: 24px;
+            text-align: center;
+        }
+
+        h1 { color: #ec407a; font-size: 1.6rem; margin: 0 0 5px 0; }
+        .subtitle { font-size: 0.85rem; color: #666; margin-bottom: 20px; }
+
+        /* Auth Form 切換頁籤 */
+        .auth-tabs {
+            display: flex;
+            border-bottom: 2px solid #eee;
+            margin-bottom: 20px;
+        }
+        .auth-tab-btn {
+            flex: 1;
+            padding: 10px;
+            background: none;
+            border: none;
+            font-size: 0.9rem;
+            font-weight: bold;
+            color: #888;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .auth-tab-btn.active {
+            color: #ec407a;
+            border-bottom: 3.5px solid #ec407a;
+        }
+
+        .auth-form { display: none; flex-direction: column; text-align: left; }
+        .auth-form.active { display: flex; }
+
+        .input-group { margin-bottom: 12px; }
+        .input-group label { font-size: 0.9rem; color: #444; font-weight: bold; display: block; margin-bottom: 4px; }
+        .input-group input, .input-group select {
+            width: 100%;
+            padding: 10px 12px;
+            font-size: 1rem;
+            border-radius: 10px;
+            border: 1.5px solid #ccc;
+            background: #fff;
+        }
+
+        button.btn-primary {
+            width: 100%;
+            padding: 12px;
+            font-size: 1.1rem;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: bold;
+            color: white;
+            background-color: #ec407a;
+            margin-top: 10px;
+            transition: 0.2s;
+        }
+        button.btn-primary:hover { opacity: 0.9; }
+
+        #msg-box {
+            margin-top: 12px;
+            font-size: 0.9rem;
+            font-weight: bold;
+            min-height: 24px;
+        }
+
+        /* 登入後的面板區 */
+        #menu-view { display: none; flex-direction: column; }
+        
+        .user-welcome {
+            background-color: #f1f8e9;
+            padding: 12px;
+            border-radius: 12px;
+            font-size: 1rem;
+            color: #33691e;
+            font-weight: bold;
+            margin-bottom: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logout-btn {
+            background-color: #e0e0e0;
+            border: none;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            cursor: pointer;
+        }
+
+        .menu-sub-tabs {
+            display: flex;
+            border-bottom: 2px solid #eee;
+            margin-bottom: 15px;
+            overflow-x: auto;
+        }
+        .menu-sub-btn {
+            flex: 1;
+            padding: 8px 4px;
+            background: none;
+            border: none;
+            font-size: 0.8rem;
+            font-weight: bold;
+            color: #888;
+            cursor: pointer;
+            transition: 0.2s;
+            white-space: nowrap;
+        }
+        .menu-sub-btn.active {
+            color: #33691e;
+            border-bottom: 3.5px solid #33691e;
+        }
+
+        .sub-view { display: none; flex-direction: column; text-align: left; }
+        .sub-view.active { display: flex; }
+
+        .exercise-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 12px;
+        }
+
+        .exercise-card {
+            background: #fff;
+            border: 2px solid #f8bbd0;
+            border-radius: 16px;
+            padding: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            text-decoration: none;
+            color: #333;
+            transition: transform 0.2s, box-shadow 0.2s;
+            cursor: pointer;
+        }
+        .exercise-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(236, 64, 122, 0.2);
+            border-color: #ec407a;
+        }
+
+        .exercise-icon { font-size: 2rem; margin-right: 12px; }
+        .exercise-info { text-align: left; flex: 1; }
+        .exercise-title { font-size: 1.1rem; font-weight: bold; color: #c2185b; }
+        .exercise-desc { font-size: 0.78rem; color: #666; margin-top: 2px; }
+        .arrow-icon { font-size: 1.2rem; color: #ec407a; font-weight: bold; }
+
+        .video-wrapper {
+            position: relative;
+            width: 100%;
+            height: 240px;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 2px solid #33691e;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+
+        .filter-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .table-container {
+            max-height: 280px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+        table.records-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.78rem;
+        }
+        table.records-table th, table.records-table td {
+            border: 1px solid #eee;
+            padding: 6px;
+            text-align: center;
+        }
+        table.records-table th {
+            background-color: #f1f8e9;
+            color: #33691e;
+            position: sticky;
+            top: 0;
+        }
+    </style>
+</head>
+<body>
+
+<div id="main-card">
+    <!-- 1. 未登入：身分驗證區 -->
+    <div id="auth-view">
+        <h1>體適能 AI 雲端平台</h1>
+        <div class="subtitle">香港小學體適能自我挑戰與多角度人臉識別系統</div>
+
+        <div class="auth-tabs">
+            <button class="auth-tab-btn active" onclick="switchAuthTab('login')">密碼登入</button>
+            <button class="auth-tab-btn" onclick="switchAuthTab('face-login')">🤖 用人臉登入</button>
+            <button class="auth-tab-btn" onclick="switchAuthTab('register')">申請帳戶</button>
+        </div>
+
+        <!-- 表單 A: 密碼登入 -->
+        <form id="login-form" class="auth-form active" onsubmit="handleLogin(event)" autocomplete="off">
+            <div class="input-group">
+                <label>帳號 / 學號：</label>
+                <input type="text" id="login-student-id" placeholder="例如: S001" autocomplete="off" required>
+            </div>
+            <div class="input-group">
+                <label>登入密碼：</label>
+                <input type="password" id="login-password" placeholder="請輸入密碼" autocomplete="new-password" required>
+            </div>
+            <button type="submit" class="btn-primary">立即登入</button>
+        </form>
+
+        <!-- 表單 B: 人臉登入視圖 -->
+        <div id="face-login-form" class="auth-form" style="text-align: center;">
+            <div class="video-wrapper" style="height: 200px; border-color: #ec407a;">
+                <video id="login-webcam" autoplay muted playsinline></video>
+            </div>
+            <div id="face-login-status" style="font-size: 0.85rem; font-weight: bold; color: #ec407a; margin-bottom: 8px;">相機準備中...</div>
+            <button type="button" class="btn-primary" onclick="executeFaceLogin()" style="margin-top: 0;">🚀 點擊開始人臉識別</button>
+        </div>
+
+        <!-- 表單 C: 註冊 -->
+        <form id="register-form" class="auth-form" onsubmit="handleRegister(event)" autocomplete="off">
+            <div class="input-group">
+                <label>真實姓名：</label>
+                <input type="text" id="reg-name" placeholder="例如: 陳小明" autocomplete="off" required>
+            </div>
+            <div class="input-group">
+                <label>帳號 / 學號 (ID)：</label>
+                <input type="text" id="reg-student-id" placeholder="例如: S001" autocomplete="off" required>
+            </div>
+            <div class="input-group">
+                <label>身分角色：</label>
+                <select id="reg-role">
+                    <option value="student">學生 (Student)</option>
+                    <option value="teacher">老師 (Teacher)</option>
+                </select>
+            </div>
+            <div class="input-group">
+                <label>學校名稱 (School Name)：</label>
+                <input type="text" id="reg-sch-name" placeholder="例如: 某某小學" autocomplete="off" required>
+            </div>
+            <div class="input-group">
+                <label>班別 (Class) 與 出生年月 (Birth Month)：</label>
+                <div style="display: flex; gap: 8px;">
+                    <input type="text" id="reg-class" placeholder="1A" required>
+                    <input type="month" id="reg-birth-month" required>
+                </div>
+            </div>
+            <div class="input-group">
+                <label>性別 (Gender)：</label>
+                <select id="reg-gender">
+                    <option value="M">男 (Male)</option>
+                    <option value="F">女 (Female)</option>
+                </select>
+            </div>
+            <div class="input-group">
+                <label>設定密碼 (含大小寫及數字，最少6字)：</label>
+                <input type="password" id="reg-password" placeholder="請設定強密碼" autocomplete="new-password" required>
+            </div>
+            <button type="submit" class="btn-primary" style="background-color: #4caf50;">成功申請並登入</button>
+        </form>
+
+        <div id="msg-box"></div>
+    </div>
+
+    <!-- 2. 已登入：控制面板區 -->
+    <div id="menu-view">
+        <div class="user-welcome">
+            <span>👋 歡迎，<span id="user-display-name">用戶</span> (<span id="user-role-badge">身分</span>)！</span>
+            <button class="logout-btn" onclick="handleLogout()">登出</button>
+        </div>
+
+        <div class="menu-sub-tabs" id="menu-sub-tabs-container"></div>
+
+        <!-- 子分頁 1: 挑戰項目 -->
+        <div id="sub-exercises" class="sub-view active">
+            <div class="subtitle" style="margin-bottom: 12px; text-align: left;">請選擇你想進行的體適能 AI 評估</div>
+            <div class="exercise-grid">
+                <div class="exercise-card" onclick="navigateToExercise('situp.html')">
+                    <div class="exercise-icon">🧘‍♂️</div>
+                    <div class="exercise-info">
+                        <div class="exercise-title">一分鐘仰臥起坐</div>
+                        <div class="exercise-desc">量度腹部肌力與肌耐力 (AI 自動計數)</div>
+                    </div>
+                    <div class="arrow-icon">➔</div>
+                </div>
+                <div class="exercise-card" onclick="navigateToExercise('pushup.html')">
+                    <div class="exercise-icon">💪</div>
+                    <div class="exercise-info">
+                        <div class="exercise-title">一分鐘掌上壓</div>
+                        <div class="exercise-desc">量度手部肌力與肌耐力 (AI 自動計數)</div>
+                    </div>
+                    <div class="arrow-icon">➔</div>
+                </div>
+                <div class="exercise-card" onclick="navigateToExercise('sit-n-reach.html')">
+                    <div class="exercise-icon">📏</div>
+                    <div class="exercise-info">
+                        <div class="exercise-title">坐位體前屈 (Sit & Reach)</div>
+                        <div class="exercise-desc">量度軀幹與腿後肌群柔軟度</div>
+                    </div>
+                    <div class="arrow-icon">➔</div>
+                </div>
+                <div class="exercise-card" onclick="navigateToExercise('running.html')">
+                    <div class="exercise-icon">🏃‍♂️</div>
+                    <div class="exercise-info">
+                        <div class="exercise-title">來回跑369</div>
+                        <div class="exercise-desc">來回跑來計算跑速</div>
+                    </div>
+                    <div class="arrow-icon">➔</div>
+                </div>
+                <div class="exercise-card" onclick="navigateToExercise('jump.html')">
+                    <div class="exercise-icon">⭐</div>
+                    <div class="exercise-info">
+                        <div class="exercise-title">一分鐘大字跳</div>
+                        <div class="exercise-desc">AI 姿態辨識雙手雙腳開合跳 (自動計數)</div>
+                    </div>
+                    <div class="arrow-icon">➔</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 子分頁 2: 人臉多角度登記 -->
+        <div id="sub-face-enroll" class="sub-view">
+            <div class="subtitle" style="text-align: left; margin-bottom: 8px;">📷 多角度人臉登記 (將覆蓋並更新舊有的特徵記錄)</div>
+            <div class="video-wrapper">
+                <video id="enroll-webcam" autoplay muted playsinline></video>
+            </div>
+            <div id="enroll-status" style="font-size: 0.9rem; font-weight: bold; color: #d81b60; margin-bottom: 10px;">相機準備中...</div>
+            <button class="btn-primary" onclick="startFaceEnrollmentSequence()" style="margin-top: 0; background-color: #33691e;">🎙️ 開始語音導航人臉登記</button>
+        </div>
+
+        <!-- 子分頁 3: 修改個人資料 -->
+        <div id="sub-profile" class="sub-view">
+            <form onsubmit="handleUpdateProfile(event)" autocomplete="off">
+                <div class="input-group">
+                    <label>修改真實姓名：</label>
+                    <input type="text" id="update-name" placeholder="輸入新姓名" autocomplete="off" required>
+                </div>
+                <div class="input-group">
+                    <label>學校名稱 (School Name)：</label>
+                    <input type="text" id="update-sch-name" placeholder="例如: 某某小學" required>
+                </div>
+                <div class="input-group">
+                    <label>班別 (Class) / 出生年月 (Birth Month)：</label>
+                    <div style="display: flex; gap: 8px;">
+                        <input type="text" id="update-class" placeholder="1A">
+                        <input type="month" id="update-birth-month" required>
+                    </div>
+                </div>
+                <div class="input-group">
+                    <label>性別 (Gender)：</label>
+                    <select id="update-gender">
+                        <option value="M">男 (Male)</option>
+                        <option value="F">女 (Female)</option>
+                    </select>
+                </div>
+                <hr style="border: 0; border-top: 1px solid #eee; margin: 12px 0;">
+                <div class="input-group">
+                    <label>輸入舊密碼 (驗證用)：</label>
+                    <input type="password" id="update-old-pwd" placeholder="請輸入目前密碼" autocomplete="new-password">
+                </div>
+                <div class="input-group">
+                    <label>新密碼 (留空代表不修改)：</label>
+                    <input type="password" id="update-new-pwd-1" placeholder="需含大小寫及數字，最少6字" autocomplete="new-password">
+                </div>
+                <button type="submit" class="btn-primary" style="background-color: #33691e;">儲存個人資料更改</button>
+            </form>
+            <div id="profile-msg-box" style="margin-top: 10px; font-size: 0.9rem; font-weight: bold; min-height: 20px;"></div>
+        </div>
+
+        <!-- 子分頁 4 (老師專屬): 團體活動 hub -->
+        <div id="sub-teacher-hub" class="sub-view">
+            <div class="subtitle" style="text-align: left; margin-bottom: 10px;">🧘‍♂️ 仰臥起坐測驗試</div>
+            <div style="background: #f1f8e9; padding: 18px; border-radius: 12px; text-align: center; border: 2px dashed #33691e;">
+                <button class="btn-primary" onclick="window.open('situp_exam.html', '_blank')">🧘‍♂️ 啟動 仰臥起坐測試</button>
+            </div>
+            <div class="subtitle" style="text-align: left; margin-bottom: 10px;">💪 手握力測驗試</div>
+            <div style="background: #f1f8e9; padding: 18px; border-radius: 12px; text-align: center; border: 2px dashed #33691e;">
+                <button class="btn-primary" onclick="window.open('grip_exam.html', '_blank')">💪 啟動 手握力測驗試</button>
+            </div>
+            <div class="subtitle" style="text-align: left; margin-bottom: 10px;">🏃‍♂️ 多人耐力跑測試</div>
+            <div style="background: #f1f8e9; padding: 18px; border-radius: 12px; text-align: center; border: 2px dashed #33691e;">
+                <button class="btn-primary" onclick="window.open('run_exam_hub.html', '_blank')">🏃‍♂️ 啟動 多人耐力跑測試</button>
+            </div>
+        </div>
+
+        <!-- 子分頁 5 (老師專屬): 過往成績檢視與匯出 CSV -->
+        <div id="sub-teacher-records" class="sub-view">
+            <div class="subtitle" style="text-align: left; margin-bottom: 8px;">📋 過往成績篩選與數據導出</div>
+            
+            <div class="filter-grid">
+                <div>
+                    <label style="font-size:0.75rem;">測試項目：</label>
+                    <select id="filter-category" onchange="filterAndRenderRecords()">
+                        <option value="">全部項目</option>
+                        <option value="situp">仰臥起坐</option>
+                        <option value="pushup">掌上壓</option>
+                        <option value="sit_n_reach">坐位體前屈</option>
+                        <option value="jump">大字跳</option>
+                        <option value="grip_right">右手握力</option>
+                        <option value="grip_left">左手握力</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="font-size:0.75rem;">時間範圍：</label>
+                    <select id="filter-time" onchange="filterAndRenderRecords()">
+                        <option value="all">所有時間</option>
+                        <option value="1">過往 1 日</option>
+                        <option value="5">過往 5 日</option>
+                        <option value="30">過往 1 個月</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="font-size:0.75rem;">學校名稱：</label>
+                    <input type="text" id="filter-sch-name" placeholder="例: 某某小學" oninput="filterAndRenderRecords()" style="padding:6px; font-size:0.8rem;">
+                </div>
+                <div>
+                    <label style="font-size:0.75rem;">班別 (Class)：</label>
+                    <input type="text" id="filter-class" placeholder="例: 1A" oninput="filterAndRenderRecords()" style="padding:6px; font-size:0.8rem;">
+                </div>
+                <div>
+                    <label style="font-size:0.75rem;">學生姓名/ID：</label>
+                    <input type="text" id="filter-name" placeholder="搜尋姓名" oninput="filterAndRenderRecords()" style="padding:6px; font-size:0.8rem;">
+                </div>
+                <div>
+                    <label style="font-size:0.75rem;">性別：</label>
+                    <select id="filter-gender" onchange="filterAndRenderRecords()" style="padding:6px; font-size:0.8rem;">
+                        <option value="">全部性別</option>
+                        <option value="M">男</option>
+                        <option value="F">女</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="table-container">
+                <table class="records-table">
+                    <thead>
+                        <tr>
+                            <th>時間</th>
+                            <th>學生 (ID)</th>
+                            <th>學校 / 班別 / 出生年月</th>
+                            <th>性別</th>
+                            <th>項目</th>
+                            <th>成績</th>
+                        </tr>
+                    </thead>
+                    <tbody id="teacher-records-tbody">
+                        <tr><td colspan="6">正在載入數據...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <button class="btn-primary" onclick="exportRecordsToCSV()" style="background-color: #1976d2; margin-top: 5px; padding: 10px;">📥 匯出篩選結果為 CSV</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const SUPABASE_URL = 'url'; 
+    const SUPABASE_ANON_KEY = 'anon key'; 
+    const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const msgBox = document.getElementById('msg-box');
+
+    let allGlobalRecords = [];
+    let allGlobalStudents = [];
+    let enrollStream = null;
+    let loginStream = null;
+
+    function speak(text) {
+        if ('speechSynthesis' in window) {
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = 'zh-HK';
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(utter);
+        }
+    }
+
+    function calculateAgeFromBirthMonth(birthMonthStr) {
+        const match = String(birthMonthStr || '').trim().match(/^(\d{4})-(0[1-9]|1[0-2])$/);
+        if (!match) return null;
+
+        const birthYear = parseInt(match[1], 10);
+        const birthMonth = parseInt(match[2], 10);
+        const now = new Date();
+        const curYear = now.getFullYear();
+        const curMonth = now.getMonth() + 1;
+
+        let age = curYear - birthYear;
+        if (curMonth < birthMonth) {
+            age--;
+        }
+        return age >= 0 ? age : null;
+    }
+
+    function formatDisplayNameWithAge(name, birthMonth) {
+        const age = calculateAgeFromBirthMonth(birthMonth);
+        return age !== null ? `${name} (age ${age})` : name;
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+        await loadFaceApiModels();
+        const savedId = sessionStorage.getItem('current_user_id');
+        const savedName = sessionStorage.getItem('current_user_name');
+        const savedRole = sessionStorage.getItem('current_user_role');
+
+        if (savedId) {
+            showMenuView(savedId, savedName, savedRole);
+        }
+    });
+
+    async function loadFaceApiModels() {
+        try {
+            const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
+            await faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL);
+            await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+            await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+        } catch (e) {
+            console.error("Face-api 模型載入失敗", e);
+        }
+    }
+
+    // 登入 Tab 切換
+    function switchAuthTab(tab) {
+        document.querySelectorAll('.auth-tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.querySelectorAll('.auth-form').forEach(form => form.classList.remove('active'));
+        msgBox.innerText = '';
+        stopLoginWebcam();
+
+        if (tab === 'login') {
+            document.querySelectorAll('.auth-tab-btn')[0].classList.add('active');
+            document.getElementById('login-form').classList.add('active');
+        } else if (tab === 'face-login') {
+            document.querySelectorAll('.auth-tab-btn')[1].classList.add('active');
+            document.getElementById('face-login-form').classList.add('active');
+            startLoginWebcam();
+        } else {
+            document.querySelectorAll('.auth-tab-btn')[2].classList.add('active');
+            document.getElementById('register-form').classList.add('active');
+        }
+    }
+
+    // 啟動登入相機
+    async function startLoginWebcam() {
+        const video = document.getElementById('login-webcam');
+        const statusEl = document.getElementById('face-login-status');
+        statusEl.innerText = "正在請求相機權限...";
+        try {
+            loginStream = await navigator.mediaDevices.getUserMedia({ 
+                video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } 
+            });
+            video.srcObject = loginStream;
+            await video.play();
+            statusEl.innerText = "相機就緒，請正對鏡頭";
+        } catch (e) {
+            console.error("無法開啟相機", e);
+            statusEl.innerText = "⚠️ 無法存取相機，請檢查瀏覽器權限！";
+        }
+    }
+
+    function stopLoginWebcam() {
+        if (loginStream) {
+            loginStream.getTracks().forEach(t => t.stop());
+            loginStream = null;
+        }
+    }
+
+    // 🤖 人臉識別登入
+    async function executeFaceLogin() {
+        const video = document.getElementById('login-webcam');
+        const statusEl = document.getElementById('face-login-status');
+        
+        if (!video.srcObject || video.readyState < 2) {
+            statusEl.innerText = "⚠️ 相機尚未準備好，請稍候...";
+            return;
+        }
+
+        statusEl.innerText = "🔍 正在識別中...";
+        speak("正在識別，請面向鏡頭");
+
+        const detection = await faceapi.detectSingleFace(video).withFaceLandmarks().withFaceDescriptor();
+        if (!detection) {
+            statusEl.innerText = "⚠️ 找不到人臉，請靠近鏡頭！";
+            speak("找不到人臉，請靠近鏡頭");
+            return;
+        }
+
+        const { data: users, error } = await supabaseClient.from('students_db').select('*');
+        if (error || !users || users.length === 0) {
+            statusEl.innerText = "⚠️ 資料庫中沒有註冊用戶。";
+            return;
+        }
+
+        let bestMatchUser = null;
+        let lowestDistance = 0.55;
+
+        for (let user of users) {
+            if (!user.face_encoding) continue;
+            for (let poseKey in user.face_encoding) {
+                let storedDesc = new Float32Array(user.face_encoding[poseKey]);
+                let distance = faceapi.euclideanDistance(detection.descriptor, storedDesc);
+                if (distance < lowestDistance) {
+                    lowestDistance = distance;
+                    bestMatchUser = user;
+                }
+            }
+        }
+
+        if (bestMatchUser) {
+            statusEl.innerText = `🎉 識別成功！歡迎 ${bestMatchUser.name}`;
+            speak(`歡迎回來，${bestMatchUser.name}`);
+            stopLoginWebcam();
+            saveSession(
+                bestMatchUser.student_id,
+                bestMatchUser.name,
+                bestMatchUser.role || 'student',
+                bestMatchUser.sch_name || '',
+                bestMatchUser.birth_month || '',
+                bestMatchUser.class_name || '',
+                bestMatchUser.gender || ''
+            );
+            setTimeout(() => {
+                showMenuView(bestMatchUser.student_id, bestMatchUser.name, bestMatchUser.role || 'student');
+            }, 1000);
+        } else {
+            statusEl.innerText = "❌ 辨識失敗：未知的臉孔";
+            speak("辨識失敗，未知的臉孔");
+        }
+    }
+
+    // 登入後內部分頁切換
+    function switchMenuTab(tabId) {
+        document.querySelectorAll('.menu-sub-btn').forEach(btn => btn.classList.remove('active'));
+        document.querySelectorAll('.sub-view').forEach(view => view.classList.remove('active'));
+
+        const targetBtn = document.getElementById(`btn-sub-${tabId}`);
+        const targetView = document.getElementById(`sub-${tabId}`);
+        if (targetBtn) targetBtn.classList.add('active');
+        if (targetView) targetView.classList.add('active');
+
+        if (tabId === 'face-enroll') {
+            startEnrollWebcam();
+        } else {
+            stopEnrollWebcam();
+        }
+
+        if (tabId === 'teacher-records') {
+            loadTeacherRecordsData();
+        }
+
+        if (tabId === 'profile') {
+            document.getElementById('update-name').value = sessionStorage.getItem('current_user_name') || '';
+            document.getElementById('update-sch-name').value = sessionStorage.getItem('current_user_sch_name') || '';
+            document.getElementById('update-birth-month').value = sessionStorage.getItem('current_user_birth_month') || '';
+            document.getElementById('update-class').value = sessionStorage.getItem('current_user_class') || '';
+            document.getElementById('update-gender').value = sessionStorage.getItem('current_user_gender') || 'M';
+            document.getElementById('profile-msg-box').innerText = '';
+        }
+    }
+
+    function validatePasswordStrength(pwd) {
+        if (!pwd) return true;
+        return pwd.length >= 6 && /[a-z]/.test(pwd) && /[A-Z]/.test(pwd) && /[0-9]/.test(pwd);
+    }
+
+    async function handleRegister(e) {
+        e.preventDefault();
+        const name = document.getElementById('reg-name').value.trim();
+        const studentId = document.getElementById('reg-student-id').value.trim();
+        const role = document.getElementById('reg-role').value;
+        const schName = document.getElementById('reg-sch-name').value.trim();
+        const birthMonth = document.getElementById('reg-birth-month').value.trim();
+        const className = document.getElementById('reg-class').value.trim();
+        const gender = document.getElementById('reg-gender').value;
+        const password = document.getElementById('reg-password').value.trim();
+
+        if (!validatePasswordStrength(password)) {
+            msgBox.style.color = '#f44336';
+            msgBox.innerText = '⚠️ 密碼強度不足：需含大小寫及數字，最少6字！';
+            return;
+        }
+
+        msgBox.style.color = '#ff9800';
+        msgBox.innerText = '正在註冊帳戶...';
+
+        try {
+            const { data: existing } = await supabaseClient.from('students_db').select('student_id').eq('student_id', studentId).maybeSingle();
+            if (existing) {
+                msgBox.style.color = '#f44336';
+                msgBox.innerText = '⚠️ 此帳號/學號已被註冊！';
+                return;
+            }
+
+            const { error } = await supabaseClient.from('students_db').insert([{ 
+                student_id: studentId,
+                name: name,
+                role: role,
+                sch_name: schName,
+                birth_month: birthMonth,
+                class_name: className,
+                gender: gender,
+                pwd: password 
+            }]);
+
+            if (error) throw error;
+
+            msgBox.style.color = '#4caf50';
+            msgBox.innerText = '🎉 註冊成功！正在登入...';
+            saveSession(studentId, name, role, schName, birthMonth, className, gender);
+            setTimeout(() => showMenuView(studentId, name, role), 1000);
+        } catch (err) {
+            msgBox.style.color = '#f44336';
+            msgBox.innerText = `註冊失敗: ${err.message}`;
+        }
+    }
+
+    async function handleLogin(e) {
+        e.preventDefault();
+        const studentId = document.getElementById('login-student-id').value.trim();
+        const password = document.getElementById('login-password').value.trim();
+
+        msgBox.style.color = '#ff9800';
+        msgBox.innerText = '驗證登入中...';
+
+        try {
+            const { data, error } = await supabaseClient.from('students_db').select('*').eq('student_id', studentId).eq('pwd', password).maybeSingle();
+            if (error) throw error;
+            if (!data) {
+                msgBox.style.color = '#f44336';
+                msgBox.innerText = '❌ 帳號或密碼不正確！';
+                return;
+            }
+
+            msgBox.style.color = '#4caf50';
+            msgBox.innerText = '✅ 登入成功！';
+
+            const name = data.name || studentId;
+            const role = data.role || 'student';
+            saveSession(studentId, name, role, data.sch_name || '', data.birth_month || '', data.class_name || '', data.gender || 'M');
+            setTimeout(() => showMenuView(studentId, name, role), 800);
+        } catch (err) {
+            msgBox.style.color = '#f44336';
+            msgBox.innerText = `登入錯誤: ${err.message}`;
+        }
+    }
+
+    async function handleUpdateProfile(e) {
+        e.preventDefault();
+        const studentId = sessionStorage.getItem('current_user_id');
+        const newName = document.getElementById('update-name').value.trim();
+        const newSchName = document.getElementById('update-sch-name').value.trim();
+        const newBirthMonth = document.getElementById('update-birth-month').value.trim();
+        const newClass = document.getElementById('update-class').value.trim();
+        const newGender = document.getElementById('update-gender').value;
+        const oldPwd = document.getElementById('update-old-pwd').value.trim();
+        const newPwd = document.getElementById('update-new-pwd-1').value.trim();
+        const pBox = document.getElementById('profile-msg-box');
+
+        pBox.style.color = '#ff9800';
+        pBox.innerText = '正在更新...';
+
+        try {
+            const { data: userRec } = await supabaseClient.from('students_db').select('pwd').eq('student_id', studentId).single();
+            if (!userRec || userRec.pwd !== oldPwd) {
+                pBox.style.color = '#f44336';
+                pBox.innerText = '❌ 舊密碼不正確！';
+                return;
+            }
+
+            let payload = {
+                name: newName,
+                sch_name: newSchName,
+                birth_month: newBirthMonth,
+                class_name: newClass,
+                gender: newGender
+            };
+            if (newPwd) {
+                if (!validatePasswordStrength(newPwd)) {
+                    pBox.style.color = '#f44336';
+                    pBox.innerText = '⚠️ 新密碼強度不足！';
+                    return;
+                }
+                payload.pwd = newPwd;
+            }
+
+            const { error } = await supabaseClient.from('students_db').update(payload).eq('student_id', studentId);
+            if (error) throw error;
+
+            sessionStorage.setItem('current_user_name', newName);
+            sessionStorage.setItem('current_user_sch_name', newSchName);
+            sessionStorage.setItem('current_user_birth_month', newBirthMonth);
+            sessionStorage.setItem('current_user_class', newClass);
+            sessionStorage.setItem('current_user_gender', newGender);
+            document.getElementById('user-display-name').innerText = formatDisplayNameWithAge(newName, newBirthMonth);
+
+            pBox.style.color = '#4caf50';
+            pBox.innerText = '🎉 資料更新成功！';
+            document.getElementById('update-old-pwd').value = '';
+            document.getElementById('update-new-pwd-1').value = '';
+        } catch (err) {
+            pBox.style.color = '#f44336';
+            pBox.innerText = `更新失敗: ${err.message}`;
+        }
+    }
+
+    function saveSession(id, name, role, schName, birthMonth, className, gender) {
+        sessionStorage.setItem('current_user_id', id);
+        sessionStorage.setItem('current_user_name', name);
+        sessionStorage.setItem('current_user_role', role);
+        sessionStorage.setItem('current_user_sch_name', schName || '');
+        sessionStorage.setItem('current_user_birth_month', birthMonth || '');
+        sessionStorage.setItem('current_user_class', className || '');
+        sessionStorage.setItem('current_user_gender', gender || 'M');
+    }
+
+    function showMenuView(id, name, role) {
+        const savedSchName = (sessionStorage.getItem('current_user_sch_name') || '').trim();
+        const savedBirthMonth = (sessionStorage.getItem('current_user_birth_month') || '').trim();
+
+        document.getElementById('auth-view').style.display = 'none';
+        document.getElementById('menu-view').style.display = 'flex';
+        document.getElementById('user-display-name').innerText = formatDisplayNameWithAge(name, savedBirthMonth);
+        document.getElementById('user-role-badge').innerText = role === 'teacher' ? '老師' : '學生';
+
+        const tabsContainer = document.getElementById('menu-sub-tabs-container');
+        let tabsHTML = `
+            <button class="menu-sub-btn active" id="btn-sub-exercises" onclick="switchMenuTab('exercises')">🎯 挑戰項目</button>
+            <button class="menu-sub-btn" id="btn-sub-face-enroll" onclick="switchMenuTab('face-enroll')">👤 人臉登記</button>
+            <button class="menu-sub-btn" id="btn-sub-profile" onclick="switchMenuTab('profile')">⚙️ 個人資料</button>
+        `;
+
+        if (role === 'teacher') {
+            tabsHTML += `
+                <button class="menu-sub-btn" id="btn-sub-teacher-hub" onclick="switchMenuTab('teacher-hub')">🏟️ 團體活動</button>
+                <button class="menu-sub-btn" id="btn-sub-teacher-records" onclick="switchMenuTab('teacher-records')">📋 過往成績</button>
+            `;
+        }
+        tabsContainer.innerHTML = tabsHTML;
+
+        if (!savedSchName || !savedBirthMonth) {
+            switchMenuTab('profile');
+            const pBox = document.getElementById('profile-msg-box');
+            pBox.style.color = '#d81b60';
+            pBox.innerText = '⚠️ 請先填寫「學校名稱」及「出生年月」並輸入舊密碼儲存！';
+        } else {
+            switchMenuTab('exercises');
+        }
+    }
+
+    function handleLogout() {
+        sessionStorage.clear();
+        stopEnrollWebcam();
+        stopLoginWebcam();
+        document.getElementById('menu-view').style.display = 'none';
+        document.getElementById('auth-view').style.display = 'block';
+        document.getElementById('login-form').reset();
+        document.getElementById('register-form').reset();
+        msgBox.innerText = '';
+        switchAuthTab('login');
+    }
+
+    function navigateToExercise(pageUrl) {
+        const studentId = sessionStorage.getItem('current_user_id');
+        if (!studentId) { alert('請先登入！'); return; }
+        window.open(`${pageUrl}?user_id=${encodeURIComponent(studentId)}`, '_blank');
+    }
+
+    // --- 📷 啟動登記相機 ---
+    async function startEnrollWebcam() {
+        const video = document.getElementById('enroll-webcam');
+        const statusEl = document.getElementById('enroll-status');
+        statusEl.innerText = "正在請求相機權限...";
+        try {
+            enrollStream = await navigator.mediaDevices.getUserMedia({ 
+                video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } 
+            });
+            video.srcObject = enrollStream;
+            await video.play();
+            statusEl.innerText = "相機就緒，請點擊下方按鈕開始登記";
+        } catch (e) {
+            console.error("相機啟動失敗", e);
+            statusEl.innerText = "⚠️ 無法存取相機，請檢查權限！";
+        }
+    }
+
+    function stopEnrollWebcam() {
+        if (enrollStream) {
+            enrollStream.getTracks().forEach(track => track.stop());
+            enrollStream = null;
+        }
+    }
+
+    async function startFaceEnrollmentSequence() {
+        const video = document.getElementById('enroll-webcam');
+        const statusEl = document.getElementById('enroll-status');
+        const studentId = sessionStorage.getItem('current_user_id');
+
+        if (!studentId) { alert('尚未登入！'); return; }
+
+        let multiEncodings = {};
+        const steps = [
+            { key: 'front', prompt: '請正視鏡頭，保持不動...', speech: '請正視鏡頭，準備擷取正面' },
+            { key: 'left', prompt: '請將頭部微微轉向右側 (左臉面向鏡頭)...', speech: '請將頭轉向右邊，左臉面向鏡頭' },
+            { key: 'right', prompt: '請將頭部微微轉向左側 (右臉面向鏡頭)...', speech: '請將頭轉向左邊，右臉面向鏡頭' }
+        ];
+
+        for (let step of steps) {
+            statusEl.innerText = step.prompt;
+            speak(step.speech);
+            await new Promise(r => setTimeout(r, 3500));
+
+            statusEl.innerText = '正在擷取特徵...';
+            const detection = await faceapi.detectSingleFace(video).withFaceLandmarks().withFaceDescriptor();
+            
+            if (!detection) {
+                alert('未偵測到清晰人臉，請調整位置後重新登記！');
+                statusEl.innerText = '❌ 登記中斷：未偵測到人臉';
+                speak('未偵測到人臉，請重新登記');
+                return;
+            }
+
+            multiEncodings[step.key] = Array.from(detection.descriptor);
+            statusEl.innerText = `✅ ${step.key} 面向特徵擷取成功！`;
+            speak('抓取成功');
+            await new Promise(r => setTimeout(r, 1000));
+        }
+
+        statusEl.innerText = '⏳ 正在將新特徵覆蓋寫入 Supabase...';
+        speak('正在更新雲端記錄');
+        try {
+            const { error } = await supabaseClient
+                .from('students_db')
+                .update({ face_encoding: multiEncodings })
+                .eq('student_id', studentId);
+
+            if (error) throw error;
+
+            statusEl.style.color = '#2e7d32';
+            statusEl.innerText = '🎉 恭喜！多角度人臉登記完成，舊記錄已成功更新！';
+            speak('人臉登記成功，舊記錄已更新');
+            alert('人臉登記成功！');
+        } catch (err) {
+            statusEl.style.color = '#c62828';
+            statusEl.innerText = `❌ 雲端更新失敗: ${err.message}`;
+        }
+    }
+
+    async function loadTeacherRecordsData() {
+        const tbody = document.getElementById('teacher-records-tbody');
+        tbody.innerHTML = `<tr><td colspan="6">載入數據中...</td></tr>`;
+
+        try {
+            const [resStudents, resRecords] = await Promise.all([
+                supabaseClient.from('students_db').select('*'),
+                supabaseClient.from('fitness_records').select('*').order('created_at', { ascending: false })
+            ]);
+
+            if (resStudents.error) throw resStudents.error;
+            if (resRecords.error) throw resRecords.error;
+
+            allGlobalStudents = resStudents.data || [];
+            allGlobalRecords = resRecords.data || [];
+
+            filterAndRenderRecords();
+        } catch (err) {
+            tbody.innerHTML = `<tr><td colspan="6" style="color:red;">載入失敗: ${err.message}</td></tr>`;
+        }
+    }
+
+    function filterAndRenderRecords() {
+        const tbody = document.getElementById('teacher-records-tbody');
+        const catFilter = document.getElementById('filter-category').value;
+        const timeFilter = document.getElementById('filter-time').value;
+        const schFilter = document.getElementById('filter-sch-name').value.trim().toLowerCase();
+        const classFilter = document.getElementById('filter-class').value.trim().toLowerCase();
+        const nameFilter = document.getElementById('filter-name').value.trim().toLowerCase();
+        const genderFilter = document.getElementById('filter-gender').value;
+
+        const studentMap = {};
+        allGlobalStudents.forEach(s => { studentMap[s.student_id] = s; });
+
+        const now = new Date();
+
+        const filtered = allGlobalRecords.filter(row => {
+            const student = studentMap[row.student_id] || { name: row.student_id, sch_name: '', birth_month: '', class_name: '', gender: '' };
+
+            if (catFilter && row.category !== catFilter) return false;
+            if (timeFilter !== 'all') {
+                const diffDays = (now - new Date(row.created_at)) / (1000 * 60 * 60 * 24);
+                if (diffDays > parseFloat(timeFilter)) return false;
+            }
+            if (schFilter && !(student.sch_name || '').toLowerCase().includes(schFilter)) return false;
+            if (classFilter && !(student.class_name || '').toLowerCase().includes(classFilter)) return false;
+            if (nameFilter && !student.name.toLowerCase().includes(nameFilter) && !row.student_id.toLowerCase().includes(nameFilter)) return false;
+            if (genderFilter && student.gender !== genderFilter) return false;
+
+            return true;
+        });
+
+        if (filtered.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="6" style="color:#777;">沒有符合條件的記錄</td></tr>`;
+            return;
+        }
+
+        let html = '';
+        filtered.forEach(row => {
+            const student = studentMap[row.student_id] || { name: row.student_id, sch_name: '-', birth_month: '-', class_name: '-', gender: '-' };
+            const timeStr = new Date(row.created_at).toLocaleString('zh-HK', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+            const genderText = student.gender === 'F' ? '女' : (student.gender === 'M' ? '男' : '-');
+            html += `
+                <tr>
+                    <td>${timeStr}</td>
+                    <td><b>${student.name}</b><br><span style="font-size:0.65rem; color:#888;">(${row.student_id})</span></td>
+                    <td>${student.sch_name || '-'} / ${student.class_name || '-'}<br><span style="font-size:0.65rem; color:#888;">${student.birth_month || '-'}</span></td>
+                    <td>${genderText}</td>
+                    <td>${row.category}</td>
+                    <td><b style="color:#ec407a;">${row.score_value}</b></td>
+                </tr>
+            `;
+        });
+        tbody.innerHTML = html;
+    }
+
+    function exportRecordsToCSV() {
+        const studentMap = {};
+        allGlobalStudents.forEach(s => { studentMap[s.student_id] = s; });
+
+        let csvContent = "\uFEFF" + "時間,學生姓名,學號,學校名稱,出生年月,班別,性別,測試項目,成績\n";
+
+        const catFilter = document.getElementById('filter-category').value;
+        const timeFilter = document.getElementById('filter-time').value;
+        const schFilter = document.getElementById('filter-sch-name').value.trim().toLowerCase();
+        const classFilter = document.getElementById('filter-class').value.trim().toLowerCase();
+        const nameFilter = document.getElementById('filter-name').value.trim().toLowerCase();
+        const genderFilter = document.getElementById('filter-gender').value;
+        const now = new Date();
+
+        allGlobalRecords.forEach(row => {
+            const student = studentMap[row.student_id] || { name: row.student_id, sch_name: '', birth_month: '', class_name: '', gender: '' };
+            if (catFilter && row.category !== catFilter) return;
+            if (timeFilter !== 'all') {
+                const diffDays = (now - new Date(row.created_at)) / (1000 * 60 * 60 * 24);
+                if (diffDays > parseFloat(timeFilter)) return;
+            }
+            if (schFilter && !(student.sch_name || '').toLowerCase().includes(schFilter)) return;
+            if (classFilter && !(student.class_name || '').toLowerCase().includes(classFilter)) return;
+            if (nameFilter && !student.name.toLowerCase().includes(nameFilter) && !row.student_id.toLowerCase().includes(nameFilter)) return;
+            if (genderFilter && student.gender !== genderFilter) return;
+
+            const timeStr = new Date(row.created_at).toLocaleString('zh-HK');
+            csvContent += `"${timeStr}","${student.name}","${row.student_id}","${student.sch_name || ''}","${student.birth_month || ''}","${student.class_name || ''}","${student.gender || ''}","${row.category}","${row.score_value}"\n`;
+        });
+
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `fitness_records_${new Date().toISOString().slice(0,10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+    }
+</script>
+</body>
+</html>
